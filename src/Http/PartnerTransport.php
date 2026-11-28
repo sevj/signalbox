@@ -1,0 +1,220 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Http;
+
+use Signalbox\Auth\AuthenticatorInterface;
+use Signalbox\Error\Category;
+use Signalbox\Error\ErrorExtractor;
+use Signalbox\Error\PartnerTransportFailed;
+use Signalbox\Log\Redactor;
+use Signalbox\Log\Send;
+use Signalbox\Log\SendLogInterface;
+use Symfony\Component\HttpClient\AsyncDecoratorTrait;
+use Symfony\Component\HttpClient\Response\AsyncContext;
+use Symfony\Component\HttpClient\Response\AsyncResponse;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\HttpClient\ChunkInterface;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
+
+/**
+ * The work done on every call to a partner, as the response streams in: adds the credentials and a
+ * request id, replays the request once with a new token on a 401, and when the response completes
+ * (read by the caller or not) classifies it, extracts the partner's message and logs it.
+ *
+ * @internal
+ */
+final class PartnerTransport implements HttpClientInterface
+{
+    use AsyncDecoratorTrait;
+
+    /** Error bodies are read up to this size to find the partner's message. */
+    private const int CAPTURE = 65536;
+    private const int EXCERPT = 16384;
+
+    public function __construct(
+        HttpClientInterface $client,
+        private readonly string $partner,
+        private readonly SendLogInterface $log,
+        private readonly ErrorExtractor $errors,
+        private readonly Redactor $redactor,
+        private readonly ?AuthenticatorInterface $auth = null,
+        private readonly string $bodies = 'none',
+        private readonly ?string $requestIdHeader = 'X-Request-Id',
+    ) {
+        $this->client = $client;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    public function request(string $method, string $url, array $options = []): ResponseInterface
+    {
+        $call = new Call($method, $url, hrtime(true));
+
+        if (null !== $this->requestIdHeader) {
+            $call->requestId = Uuid::v4()->toRfc4122();
+            $headers = \is_array($options['headers'] ?? null) ? $options['headers'] : [];
+            $headers[$this->requestIdHeader] = $call->requestId;
+            $options['headers'] = $headers;
+        }
+
+        $sent = $options;
+        if (null !== $this->auth) {
+            try {
+                $sent = $this->auth->authenticate($options);
+            } catch (\Throwable $e) {
+                // No credentials, no call: logged as an authentication failure of this call.
+                $message = 'Credentials could not be obtained: '.$e->getMessage();
+                $sendId = $this->record($call, $url, null, Category::Auth, $message, null, null);
+
+                throw new PartnerTransportFailed($this->partner, Category::Auth, $method, $url, null, $message, null, 1, $sendId, $e);
+            }
+        }
+
+        $replayable = $this->replayable($options);
+
+        $passthru = function (ChunkInterface $chunk, AsyncContext $context) use ($call, $method, $url, $options, &$sent, $replayable): \Generator {
+            if ($call->done) {
+                yield $chunk;
+
+                return;
+            }
+
+            try {
+                // An error chunk throws from any of its methods, isTimeout() included.
+                if ($chunk->isTimeout()) {
+                    yield $chunk;
+
+                    return;
+                }
+
+                if ($chunk->isFirst()) {
+                    $status = $context->getStatusCode();
+
+                    if (401 === $status && null !== $this->auth && 1 === $call->attempts && $replayable && $this->auth->invalidate($sent)) {
+                        try {
+                            $renewed = $this->auth->authenticate($options);
+                        } catch (\Throwable $e) {
+                            $renewed = null;
+                            $call->renewError = $e->getMessage();
+                        }
+
+                        if (null !== $renewed) {
+                            // The 401 is dropped: the caller only sees the replayed response.
+                            $call->attempts = 2;
+                            $sent = $renewed;
+                            $context->getResponse()->cancel();
+                            $context->replaceRequest($method, $url, $renewed);
+
+                            return;
+                        }
+                    }
+
+                    $call->capture = 'all' === $this->bodies || $status >= 400;
+                } elseif ($call->capture && !$chunk->isLast() && \strlen($call->body) < self::CAPTURE) {
+                    $call->body .= $chunk->getContent();
+                }
+
+                if ($chunk->isLast()) {
+                    $this->finish($call, $context, null);
+                }
+            } catch (TransportExceptionInterface $e) {
+                $this->finish($call, $context, $e);
+
+                throw $e;
+            }
+
+            yield $chunk;
+        };
+
+        return new AsyncResponse($this->client, $method, $url, $sent, $passthru);
+    }
+
+    private function finish(Call $call, AsyncContext $context, ?TransportExceptionInterface $error): void
+    {
+        $call->done = true;
+        $url = \is_string($context->getInfo('url')) && '' !== $context->getInfo('url') ? $context->getInfo('url') : $call->url;
+
+        $status = null;
+        $message = null;
+        $code = null;
+
+        if (null !== $error) {
+            $category = Category::Network;
+            $message = $error->getMessage();
+        } else {
+            $status = $context->getStatusCode();
+            $category = Category::fromStatus($status);
+            if (null !== $category) {
+                $types = $context->getHeaders()['content-type'] ?? null;
+                $type = \is_array($types) && \is_string($types[0] ?? null) ? $types[0] : null;
+                ['message' => $message, 'code' => $code] = $this->errors->extract($call->body, $type);
+                if (null !== $call->renewError) {
+                    $message = 'The token could not be renewed: '.$call->renewError.(null !== $message ? ' ('.$message.')' : '');
+                }
+            }
+        }
+
+        $excerpt = match (true) {
+            'all' === $this->bodies, 'failures' === $this->bodies && null !== $category => '' !== $call->body ? $this->excerpt($call->body) : null,
+            default => null,
+        };
+
+        $sendId = $this->record($call, $url, $status, $category, $message, $code, $excerpt);
+        $context->setInfo('signalbox', [
+            'send_id' => $sendId,
+            'partner' => $this->partner,
+            'category' => $category?->value,
+            'message' => $message,
+            'code' => $code,
+            'attempts' => $call->attempts,
+        ]);
+    }
+
+    private function record(Call $call, string $url, ?int $status, ?Category $category, ?string $message, ?string $code, ?string $excerpt): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->log->record(new Send(
+            id: $id,
+            partner: $this->partner,
+            channel: 'http',
+            method: $call->method,
+            url: $this->redactor->url($url),
+            endpoint: $this->redactor->endpoint($url),
+            status: $status,
+            category: $category,
+            errorCode: $code,
+            errorMessage: $message,
+            durationMs: (int) round((hrtime(true) - $call->startedAt) / 1e6),
+            attempts: $call->attempts,
+            requestId: $call->requestId,
+            sentAt: new \DateTimeImmutable(),
+            bodyExcerpt: $excerpt,
+        ));
+
+        return $id;
+    }
+
+    private function excerpt(string $body): string
+    {
+        $body = $this->redactor->body($body);
+
+        return \strlen($body) > self::EXCERPT ? mb_strcut($body, 0, self::EXCERPT).'…' : $body;
+    }
+
+    /**
+     * Only a body that can be sent again is replayed after a 401.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function replayable(array $options): bool
+    {
+        $body = $options['body'] ?? '';
+
+        return \is_string($body) || \is_array($body);
+    }
+}
