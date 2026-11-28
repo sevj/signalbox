@@ -154,7 +154,7 @@ final class PartnerTransport implements HttpClientInterface
                 $type = \is_array($types) && \is_string($types[0] ?? null) ? $types[0] : null;
                 ['message' => $message, 'code' => $code] = $this->errors->extract($call->body, $type);
                 if (null !== $call->renewError) {
-                    $message = 'The token could not be renewed: '.$call->renewError.(null !== $message ? ' ('.$message.')' : '');
+                    $message = (null !== $message ? $message.'; ' : '').'the token could not be renewed: '.$call->renewError;
                 }
             }
         }

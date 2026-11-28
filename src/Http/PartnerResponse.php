@@ -142,7 +142,10 @@ final class PartnerResponse implements ResponseInterface
         $attempts = \is_int($info['attempts'] ?? null) ? $info['attempts'] : 1;
         $sendId = \is_string($info['send_id'] ?? null) ? $info['send_id'] : null;
 
-        $args = [$this->partner, $category, $this->method, $this->url, $status, $message, $code, $attempts, $sendId, $e];
+        $url = $this->response->getInfo('url');
+        $url = \is_string($url) && '' !== $url ? $url : $this->url;
+
+        $args = [$this->partner, $category, $this->method, $url, $status, $message, $code, $attempts, $sendId, $e];
 
         return match (true) {
             !$e instanceof HttpExceptionInterface || null === $status => new PartnerTransportFailed(...$args),
