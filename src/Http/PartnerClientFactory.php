@@ -11,6 +11,8 @@ use Signalbox\Auth\StaticAuthenticator;
 use Signalbox\Auth\TokenAuthenticator;
 use Signalbox\Auth\TokenManager;
 use Signalbox\Auth\TokenProviderInterface;
+use Signalbox\Context\CurrentCause;
+use Signalbox\Context\SendContext;
 use Signalbox\Error\ErrorExtractor;
 use Signalbox\Log\Redactor;
 use Signalbox\Log\SendLogInterface;
@@ -32,6 +34,8 @@ final class PartnerClientFactory
         private readonly SendLogInterface $log,
         private readonly CacheItemPoolInterface $cache,
         private readonly LockFactory $locks,
+        private readonly ?SendContext $context = null,
+        private readonly ?CurrentCause $cause = null,
     ) {
     }
 
@@ -49,7 +53,7 @@ final class PartnerClientFactory
         $errors = new ErrorExtractor($config['errors']['message'], $config['errors']['code']);
         $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']]);
         $transport = fn (?AuthenticatorInterface $auth): PartnerHttpClient => new PartnerHttpClient(
-            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header']),
+            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause),
             $partner,
         );
 

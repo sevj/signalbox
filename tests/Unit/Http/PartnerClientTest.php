@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Signalbox\Tests\Unit\Http;
 
 use PHPUnit\Framework\TestCase;
+use Signalbox\Context\CurrentCause;
+use Signalbox\Context\SendContext;
 use Signalbox\Error\Category;
 use Signalbox\Error\PartnerCallFailed;
 use Signalbox\Error\PartnerClientFailed;
@@ -13,6 +15,8 @@ use Signalbox\Error\PartnerTransportFailed;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Tests\Fixtures\MemorySendLog;
+use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
+use Switchyard\Contracts\Reference\ObjectReference;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\JsonMockResponse;
@@ -30,8 +34,13 @@ final class PartnerClientTest extends TestCase
     /** @var list<string> */
     private array $calls = [];
 
+    public ?ObjectReference $cause = null;
+    private SendContext $context;
+
     protected function setUp(): void
     {
+        $this->context = new SendContext();
+        $this->cause = null;
         $this->log = new MemorySendLog();
         $this->cache = new ArrayAdapter();
         $this->calls = [];
@@ -231,6 +240,21 @@ final class PartnerClientTest extends TestCase
         self::assertSame(['POST /oauth/token', 'POST /oauth/token', 'GET /contacts'], $this->calls);
     }
 
+    public function testASendKeepsItsCauseAndTags(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([]), ['type' => 'none']);
+        $this->cause = new ObjectReference('fluxx', 'step_run', '01JDZ4K7');
+
+        $this->context->tagged(['order' => 10482, 'shop' => 'lyon'], static function () use ($client): void {
+            $client->request('POST', '/orders', ['json' => [], 'signalbox_tags' => ['shop' => 'paris', 'retry' => false]])->getContent();
+        });
+        $client->request('GET', '/orders/1')->getContent();
+
+        self::assertSame('fluxx:step_run:01JDZ4K7', $this->log->sends[0]->cause);
+        self::assertSame(['order' => '10482', 'shop' => 'paris', 'retry' => 'false'], $this->log->sends[0]->tags);
+        self::assertSame([], $this->log->sends[1]->tags);
+    }
+
     public function testStaticCredentialsAreNeverReplayed(): void
     {
         $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse(['message' => 'Bad key'], ['http_code' => 401]), ['type' => 'api_key', 'name' => 'X-Api-Key', 'value' => 'secret', 'in' => 'header']);
@@ -265,7 +289,17 @@ final class PartnerClientTest extends TestCase
             return $handler($method, $url, array_filter($options, 'is_string', \ARRAY_FILTER_USE_KEY));
         });
 
-        $factory = new PartnerClientFactory($http, $this->log, $this->cache, new LockFactory(new InMemoryStore()));
+        $cause = new CurrentCause([new class($this) implements CurrentCauseProviderInterface {
+            public function __construct(private readonly PartnerClientTest $test)
+            {
+            }
+
+            public function currentCause(): ?ObjectReference
+            {
+                return $this->test->cause;
+            }
+        }]);
+        $factory = new PartnerClientFactory($http, $this->log, $this->cache, new LockFactory(new InMemoryStore()), $this->context, $cause);
 
         return $factory->create('crm', [
             'base_uri' => 'https://crm.example',
