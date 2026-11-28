@@ -1,0 +1,35 @@
+deptrac:
+  paths:
+    - ./src
+  layers:
+    - name: Bundle
+      collectors:
+        - type: classLike
+          value: ^Signalbox\SignalboxBundle$
+    - name: Auth
+      collectors:
+        - type: classLike
+          value: ^Signalbox\Auth\.*
+    - name: Error
+      collectors:
+        - type: classLike
+          value: ^Signalbox\Error\.*
+    - name: Log
+      collectors:
+        - type: classLike
+          value: ^Signalbox.Log.*
+    - name: Http
+      collectors:
+        - type: classLike
+          value: ^Signalbox\Http\.*
+    - name: Command
+      collectors:
+        - type: classLike
+          value: ^Signalbox\Command\.*
+  ruleset:
+    Bundle: [Auth, Error, Log, Http, Command]
+    Auth: ~
+    Error: ~
+    Log: [Error]
+    Http: [Auth, Error, Log]
+    Command: [Log]

@@ -1,0 +1,55 @@
+{
+    "name": "sevj/signalbox",
+    "description": "Watch everything a Symfony application sends out: partner calls with their tokens renewed in time, errors told in the partner's words, and one log of every send.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": ["symfony", "bundle", "http-client", "oauth2", "partners", "monitoring"],
+    "require": {
+        "php": "^8.4",
+        "doctrine/dbal": "^4.2",
+        "psr/cache": "^3.0",
+        "symfony/config": "^7.4 || ^8.0",
+        "symfony/console": "^7.4 || ^8.0",
+        "symfony/dependency-injection": "^7.4 || ^8.0",
+        "symfony/event-dispatcher": "^7.4 || ^8.0",
+        "symfony/framework-bundle": "^7.4 || ^8.0",
+        "symfony/http-client": "^7.4 || ^8.0",
+        "symfony/http-client-contracts": "^3.5",
+        "symfony/http-kernel": "^7.4 || ^8.0",
+        "symfony/lock": "^7.4 || ^8.0",
+        "symfony/uid": "^7.4 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Signalbox\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Signalbox\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "scripts": {
+        "test": "phpunit",
+        "stan": "phpstan analyse --no-progress",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "deptrac": "deptrac analyse --no-progress",
+        "qa": [
+            "@cs",
+            "@stan",
+            "@deptrac",
+            "@test"
+        ]
+    },
+    "require-dev": {
+        "deptrac/deptrac": "^4.7",
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "phpstan/phpstan": "^2.3",
+        "phpunit/phpunit": "^12.4 || ^13.4",
+        "symfony/cache": "^7.4 || ^8.0"
+    }
+}
