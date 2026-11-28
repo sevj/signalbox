@@ -27,6 +27,7 @@ final class TokenManager
         private readonly LockFactory $locks,
         private readonly int $renewBefore = 60,
         private readonly int $defaultTtl = 3600,
+        private readonly int $failureTtl = 10,
     ) {
     }
 
@@ -41,16 +42,18 @@ final class TokenManager
         if (null !== $cached && !$this->due($cached)) {
             return $cached;
         }
+        $this->failFast($cached);
 
         $lock = $this->locks->createLock('signalbox.token.'.$this->partner, self::LOCK_TTL);
         $lock->acquire(true);
 
         try {
-            // Another process may have renewed it while this one waited for the lock.
+            // Another process may have renewed it, or failed to, while this one waited for the lock.
             $cached = $this->cached();
             if (null !== $cached && !$this->due($cached)) {
                 return $cached;
             }
+            $this->failFast($cached);
 
             try {
                 $token = $this->provider->fetch($this->http);
@@ -60,8 +63,12 @@ final class TokenManager
                     return $cached;
                 }
 
+                $this->rememberFailure($e->getMessage());
+
                 throw $e;
             }
+
+            $this->cache->deleteItem($this->key().'.failed');
 
             $this->save($token);
             $this->saveState(true, null);
@@ -99,6 +106,34 @@ final class TokenManager
         return \is_array($state) && \is_bool($state['ok'] ?? null) && \is_string($state['at'] ?? null)
             ? ['ok' => $state['ok'], 'at' => $state['at'], 'error' => \is_string($state['error'] ?? null) ? $state['error'] : null]
             : null;
+    }
+
+    /**
+     * While the token endpoint is known to be failing and no token works, calls fail at once instead of
+     * each asking for a token in turn.
+     */
+    private function failFast(?AccessToken $cached): void
+    {
+        if (0 === $this->failureTtl || (null !== $cached && $this->usable($cached))) {
+            return;
+        }
+
+        $item = $this->cache->getItem($this->key().'.failed');
+        if ($item->isHit() && \is_array($failure = $item->get()) && \is_string($failure['error'] ?? null) && \is_int($failure['at'] ?? null)) {
+            throw new TokenUnavailable(\sprintf('The last token request failed %d s ago, not asking again for %d s: %s', time() - $failure['at'], max(0, $failure['at'] + $this->failureTtl - time()), $failure['error']));
+        }
+    }
+
+    private function rememberFailure(string $error): void
+    {
+        if (0 === $this->failureTtl) {
+            return;
+        }
+
+        $item = $this->cache->getItem($this->key().'.failed');
+        $item->set(['error' => $error, 'at' => time()]);
+        $item->expiresAfter($this->failureTtl);
+        $this->cache->save($item);
     }
 
     private function cached(): ?AccessToken

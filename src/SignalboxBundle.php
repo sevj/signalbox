@@ -76,6 +76,7 @@ final class SignalboxBundle extends AbstractBundle
                                     ->scalarNode('token_path')->defaultValue('access_token')->end()
                                     ->integerNode('default_ttl')->defaultValue(3600)->min(1)->end()
                                     ->integerNode('renew_before')->defaultValue(60)->min(0)->end()
+                                    ->integerNode('failure_ttl')->defaultValue(10)->min(0)->info('Seconds calls fail at once after the token endpoint failed and no token works; 0 asks again on every call.')->end()
                                     ->scalarNode('service')->defaultNull()->info('Service id of a TokenProviderInterface, for the "provider" type.')->end()
                                     ->scalarNode('expires_at')->defaultNull()->info('Date static credentials expire, for the health checks.')->end()
                                 ->end()

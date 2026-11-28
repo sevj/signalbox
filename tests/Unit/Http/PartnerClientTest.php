@@ -192,6 +192,45 @@ final class PartnerClientTest extends TestCase
         self::assertCount(2, $this->log->sends);
     }
 
+    public function testWhileTheTokenEndpointFailsCallsFailAtOnce(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new MockResponse('<title>503 Service Unavailable</title>', ['http_code' => 503]));
+
+        foreach ([1, 2, 3] as $call) {
+            try {
+                $client->request('GET', '/contacts');
+                self::fail('A call without credentials must throw.');
+            } catch (PartnerTransportFailed $e) {
+                self::assertSame(Category::Auth, $e->category);
+                if ($call > 1) {
+                    self::assertStringContainsString('not asking again', $e->getMessage());
+                }
+            }
+        }
+
+        self::assertSame(['POST /oauth/token'], $this->calls);
+    }
+
+    public function testWithoutAFailureTtlEveryCallAsksForAToken(): void
+    {
+        $tokenRequests = 0;
+        $client = $this->client(static function (string $method, string $url) use (&$tokenRequests): ResponseInterface {
+            if (str_ends_with($url, '/oauth/token') && 1 === ++$tokenRequests) {
+                return new MockResponse('', ['http_code' => 503]);
+            }
+
+            return new JsonMockResponse(['access_token' => 't', 'expires_in' => 3600]);
+        }, ['type' => 'client_credentials', 'token_url' => 'https://crm.example/oauth/token', 'client_id' => 'id', 'client_secret' => 'secret', 'failure_ttl' => 0]);
+
+        try {
+            $client->request('GET', '/contacts');
+        } catch (PartnerTransportFailed) {
+        }
+        $client->request('GET', '/contacts')->getContent();
+
+        self::assertSame(['POST /oauth/token', 'POST /oauth/token', 'GET /contacts'], $this->calls);
+    }
+
     public function testStaticCredentialsAreNeverReplayed(): void
     {
         $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse(['message' => 'Bad key'], ['http_code' => 401]), ['type' => 'api_key', 'name' => 'X-Api-Key', 'value' => 'secret', 'in' => 'header']);
