@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Signalbox;
 
 use Signalbox\Command\SetupCommand;
+use Signalbox\Context\CurrentCause;
+use Signalbox\Context\SendContext;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Log\DbalSendLog;
@@ -18,6 +20,7 @@ use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
  * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
@@ -119,11 +122,16 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(Schema::class)->args([$connection]);
         $services->set(SetupCommand::class)->args([service(Schema::class)])->autoconfigure();
 
+        $services->set(SendContext::class)->tag('kernel.reset', ['method' => 'reset']);
+        $services->set(CurrentCause::class)->args([tagged_iterator('switchyard.cause_provider')]);
+
         $services->set(PartnerClientFactory::class)->args([
             service('http_client'),
             service(SendLogInterface::class),
             service($config['token_cache']),
             service($config['lock_factory']),
+            service(SendContext::class),
+            service(CurrentCause::class),
         ]);
 
         foreach ($config['partners'] as $name => $partner) {

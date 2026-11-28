@@ -17,6 +17,10 @@ final class Call
     public string $body = '';
     public bool $done = false;
     public ?string $renewError = null;
+    public ?string $cause = null;
+
+    /** @var array<string, string> */
+    public array $tags = [];
 
     public function __construct(
         public readonly string $method,

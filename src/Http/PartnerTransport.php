@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Signalbox\Http;
 
 use Signalbox\Auth\AuthenticatorInterface;
+use Signalbox\Context\CurrentCause;
+use Signalbox\Context\SendContext;
 use Signalbox\Error\Category;
 use Signalbox\Error\ErrorExtractor;
 use Signalbox\Error\PartnerTransportFailed;
@@ -44,6 +46,8 @@ final class PartnerTransport implements HttpClientInterface
         private readonly ?AuthenticatorInterface $auth = null,
         private readonly string $bodies = 'none',
         private readonly ?string $requestIdHeader = 'X-Request-Id',
+        private readonly ?SendContext $context = null,
+        private readonly ?CurrentCause $cause = null,
     ) {
         $this->client = $client;
     }
@@ -54,6 +58,12 @@ final class PartnerTransport implements HttpClientInterface
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $call = new Call($method, $url, hrtime(true));
+        $call->cause = $this->cause?->current();
+        $call->tags = $this->context?->current() ?? [];
+        if (\array_key_exists('signalbox_tags', $options)) {
+            $call->tags = [...$call->tags, ...SendContext::normalize(\is_array($options['signalbox_tags']) ? $options['signalbox_tags'] : [])];
+            unset($options['signalbox_tags']);
+        }
 
         if (null !== $this->requestIdHeader) {
             $call->requestId = Uuid::v4()->toRfc4122();
@@ -193,6 +203,8 @@ final class PartnerTransport implements HttpClientInterface
             attempts: $call->attempts,
             requestId: $call->requestId,
             sentAt: new \DateTimeImmutable(),
+            cause: $call->cause,
+            tags: $call->tags,
             bodyExcerpt: $excerpt,
         ));
 

@@ -22,14 +22,19 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Signalbox\Http\.*
+    - name: Context
+      collectors:
+        - type: classLike
+          value: ^Signalbox.Context.*
     - name: Command
       collectors:
         - type: classLike
           value: ^Signalbox\Command\.*
   ruleset:
-    Bundle: [Auth, Error, Log, Http, Command]
+    Bundle: [Auth, Context, Error, Log, Http, Command]
     Auth: ~
     Error: ~
     Log: [Error]
-    Http: [Auth, Error, Log]
+    Http: [Auth, Context, Error, Log]
+    Context: ~
     Command: [Log]
