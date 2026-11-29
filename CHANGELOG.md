@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+
+- "Outbound calls" section on the suite's partner page (switchyard-contracts ^1.2, `switchyard.partner_section_provider`): calls and failure rate over an hour, credentials state, files dropped over 24 hours, open problems, a sparkline of the calls. A few queries per partner, no call to the partner.
+- `partner_key` on `partners.<name>` and `files.<name>`: the suite's key for the partner when it differs from the Signalbox name; several Signalbox partners may share one key.
+
 ## [0.4.1] - 2026-11-29
 
 ### Fixed

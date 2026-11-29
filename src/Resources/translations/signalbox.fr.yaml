@@ -400,3 +400,20 @@ file:
   not_kept: non gardée (files.<partenaire>.keep est désactivé)
   storage_says: Ce que dit le stockage
   rethrown: 'L''appli a reçu l''exception d''origine, %class%, ses propres catch continuent de marcher.'
+
+partner_section:
+  title: Appels sortants
+  calls: Appels · 1 h
+  no_calls: aucun appel dans la dernière heure
+  calls_value: '%calls% appels, %failures% en échec (%rate% %)'
+  credentials: Identifiants
+  files: Fichiers · 24 h
+  files_value: '%operations% opérations, %failures% en échec'
+  last_drop: Dernier fichier déposé
+  never: jamais
+  problem: '%partner% · %where% : %message% (%count%×)'
+  auth:
+    renewal_failed: le renouvellement du jeton échoue
+    refused: le partenaire refuse les identifiants
+    expired: identifiants expirés le %date%
+    expiring: identifiants valables jusqu'au %date%

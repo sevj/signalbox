@@ -47,6 +47,37 @@ final readonly class Board
     }
 
     /**
+     * A partner client's row of the partners list: calls, failures and sparkline over the last hour, credentials state, open problems.
+     *
+     * @return array<string, mixed>
+     */
+    public function row(string $name, \DateTimeImmutable $now): array
+    {
+        return $this->partnerRow($name, $now);
+    }
+
+    /**
+     * A file partner over the last 24 hours: operations, failures, the last successful drop, open problems.
+     *
+     * @return array{operations: int, failures: int, last: \DateTimeImmutable|null, problems: int}
+     */
+    public function files(string $name, \DateTimeImmutable $now): array
+    {
+        $counts = $this->connection->fetchAssociative(
+            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND sent_at >= ?",
+            [$name, Problems::time($now->modify('-24 hours'))],
+        ) ?: [];
+        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
+
+        return [
+            'operations' => $this->int($counts['n'] ?? 0),
+            'failures' => $this->int($counts['failed'] ?? 0),
+            'last' => \is_string($last) ? $this->time($last) : null,
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+        ];
+    }
+
+    /**
      * @param list<array<string, mixed>> $partners
      *
      * @return array{calls: int, failures: int, rate: float|null, problems: int, renewals: int, renewal_failures: int}
