@@ -7,7 +7,7 @@
 {% else %}
 <div class="sb-steps">
 {% for o in s.outcomes|slice(0, 50) %}
-<div class="sb-step"><span class="sy-dot {{ o.status == 'succeeded' ? 'ok' : (o.status == 'failed' ? 'bad' : 'info') }}"></span><span class="t"><b>{{ ('outcome.status.' ~ o.status)|trans }}{% if o.permanent %} · {{ 'outcome.permanent'|trans }}{% endif %}{% if o.item %} · {{ o.item }}{% endif %}{% if o.recipient %} · {{ sb.recipient(o.recipient, mask) }}{% endif %}</b>{% if o.reason or o.code %}<span>{{ o.reason ?? '' }}{% if o.code %} <span class="sy-m sy-mu">{{ o.code }}</span>{% endif %}</span>{% endif %}{% if o.evidence %}<small>{{ 'outcome.evidence'|trans }} {{ sb.cause(o.evidence) }}</small>{% endif %}</span><span class="d">{{ sb.clock(o.occurred_at) }}</span></div>
+<div class="sb-step"><span class="sy-dot {{ o.status == 'succeeded' ? 'ok' : (o.status == 'failed' ? 'bad' : 'info') }}"></span><span class="t"><b>{{ ('outcome.status.' ~ o.status)|trans }}{% if o.permanent %} · {{ 'outcome.permanent'|trans }}{% endif %}{% if o.item %} · {{ o.item }}{% endif %}{% if o.recipient %} · {{ sb.recipient(o.recipient, mask) }}{% endif %}</b>{% if o.reason or o.code %}<span>{{ o.reason ?? '' }}{% if o.reason and o.code %} <span class="sy-mu">·</span> {% endif %}{% if o.code %}<span class="sy-m sy-mu">{{ o.code }}</span>{% endif %}</span>{% endif %}{% if o.evidence %}<small>{{ 'outcome.evidence'|trans }} {{ sb.cause(o.evidence) }}</small>{% endif %}</span><span class="d">{{ sb.clock(o.occurred_at) }}</span></div>
 {% endfor %}
 </div>
 {% if s.outcomes|length > 50 %}<p class="sb-pad sy-mu">{{ 'outcome.more'|trans({'%count%': s.outcomes|length - 50}) }}</p>{% endif %}

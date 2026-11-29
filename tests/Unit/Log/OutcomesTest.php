@@ -63,6 +63,7 @@ final class OutcomesTest extends TestCase
 
         self::assertEquals(2, $this->connection->fetchOne('SELECT COUNT(*) FROM signalbox_outcome'), 'a replayed reception adds nothing');
         self::assertSame('partial', $this->connection->fetchOne('SELECT outcome FROM signalbox_send WHERE id = ?', [$move]));
+        self::assertSame($this->connection->fetchOne('SELECT id FROM signalbox_problem'), $this->connection->fetchOne('SELECT problem_id FROM signalbox_send WHERE id = ?', [$move]), 'the send links to the problem its refusal opened');
         self::assertSame(['rejected', 'E042'], $this->connection->fetchNumeric('SELECT category, error_code FROM signalbox_problem') ?: []);
         self::assertCount(1, $this->signals, 'the refused line opened a problem');
         self::assertStringContainsString('2: unknown sku', $this->signals[0]->message);
