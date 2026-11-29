@@ -7,7 +7,7 @@ after a 401 with a new token; errors told in the partner's own words; one log of
 Part of the [Switchyard](https://github.com/sevj/switchyard) suite; installs alone. Design:
 `docs/design/signalbox.md` in the switchyard repository.
 
-Status: early development, not released.
+Status: 0.1, the HTTP calls (V1). Messages and files come next (design section 11).
 
 Requires PHP 8.4, Symfony 7.4 or 8.x and Doctrine DBAL 4. MIT licence.
 
@@ -31,3 +31,45 @@ public function __construct(private HttpClientInterface $crmClient) {}
 ```
 
 Then `bin/console signalbox:setup` creates the log table.
+
+## Back office
+
+Import the routes and keep them behind the host's firewall, like the other Switchyard products:
+
+```yaml
+# config/routes/signalbox.yaml
+signalbox:
+    resource: '@SignalboxBundle/config/routes.php'
+```
+
+```yaml
+# security.yaml, access_control
+- { path: ^/switchyard/signalbox/assets, roles: PUBLIC_ACCESS }
+- { path: ^/switchyard/signalbox, roles: ROLE_SIGNALBOX_VIEWER }
+```
+
+Viewers read the screens; operators (`ROLE_SIGNALBOX_OPERATOR`, or `ROLE_SWITCHYARD_ADMIN`) can test a
+partner's connection and renew its token. The screens: partners, partner, problems, problem, sends, send,
+health.
+
+## What it records
+
+- Every call: partner, method, URL with secret parameters masked, endpoint template (`/contacts/{id}`),
+  status, category (`network`, `auth`, `quota`, `partner_failure`, `rejected`, `unexpected_response`), the
+  partner's message and code, duration, attempts, request id, cause and tags. Response bodies are not
+  kept unless `log.bodies` is `failures` or `all`.
+- Failures of the same kind grouped into problems, resolved after `problems.resolve_after` seconds
+  without a failure.
+- The cause comes from the Switchyard products (the API call Tollbooth serves, the Fluxx step or Headway
+  job running). Tags come from `SendContext::tagged(['order' => '10482'], fn () => …)` or the
+  `signalbox_tags` option of a request.
+
+Signalbox never retries: the only replay is one after a 401, with a new token. A failure is thrown as a
+`Signalbox\Error\PartnerCallFailed` subclass that keeps Symfony HttpClient's exception interfaces, with
+the partner's message: `crm rejected POST /contacts (400 INVALID_EMAIL_ADDRESS): Email: invalid`.
+
+## Maintenance
+
+`bin/console signalbox:maintain` resolves the quiet problems and prunes the log (successes after
+`retention.successes` hours, failures after `retention.failures` days). Headway runs it every 5 minutes
+when it is installed; otherwise, schedule it.
