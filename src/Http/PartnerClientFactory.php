@@ -53,7 +53,7 @@ final class PartnerClientFactory
         $errors = new ErrorExtractor($config['errors']['message'], $config['errors']['code']);
         $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']]);
         $transport = fn (?AuthenticatorInterface $auth, ?string $cause = null): PartnerHttpClient => new PartnerHttpClient(
-            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause),
+            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause, $config['base_uri']),
             $partner,
         );
 

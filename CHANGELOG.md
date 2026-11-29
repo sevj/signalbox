@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-11-29
+
+### Fixed
+
+- Endpoints group identifiers of four characters or more with at least two digits (`p_012`), and no longer
+  turn words with one digit (`oauth2`) into `{id}`: one problem per endpoint instead of one per record.
+- A call that never left (no credentials) is logged with its absolute URL, so it groups with the calls that
+  reached the partner (`/fake/crm/contacts`, not `contacts`).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added

@@ -49,8 +49,29 @@ final class PartnerTransport implements HttpClientInterface
         private readonly ?SendContext $context = null,
         private readonly ?CurrentCause $cause = null,
         private readonly ?string $fixedCause = null,
+        private readonly ?string $baseUri = null,
     ) {
         $this->client = $client;
+    }
+
+    /**
+     * The URL a relative one would reach: what a call that never left (no credentials) is logged with,
+     * so it groups with the calls that did.
+     */
+    private function absolute(string $url): string
+    {
+        if (null === $this->baseUri || 1 === preg_match('#^[a-z][a-z0-9+.-]*://#i', $url)) {
+            return $url;
+        }
+
+        $base = parse_url($this->baseUri);
+        $origin = ($base['scheme'] ?? 'https').'://'.($base['host'] ?? '').(isset($base['port']) ? ':'.$base['port'] : '');
+        if (str_starts_with($url, '/')) {
+            return $origin.$url;
+        }
+        $path = $base['path'] ?? '/';
+
+        return $origin.substr($path, 0, (int) strrpos($path, '/') + 1).$url;
     }
 
     /**
@@ -80,9 +101,9 @@ final class PartnerTransport implements HttpClientInterface
             } catch (\Throwable $e) {
                 // No credentials, no call: logged as an authentication failure of this call.
                 $message = 'Credentials could not be obtained: '.$e->getMessage();
-                $sendId = $this->record($call, $url, null, Category::Auth, $message, null, null);
+                $sendId = $this->record($call, $this->absolute($url), null, Category::Auth, $message, null, null);
 
-                throw new PartnerTransportFailed($this->partner, Category::Auth, $method, $url, null, $message, null, 1, $sendId, $e);
+                throw new PartnerTransportFailed($this->partner, Category::Auth, $method, $this->absolute($url), null, $message, null, 1, $sendId, $e);
             }
         }
 
@@ -148,7 +169,7 @@ final class PartnerTransport implements HttpClientInterface
     private function finish(Call $call, AsyncContext $context, ?TransportExceptionInterface $error): void
     {
         $call->done = true;
-        $url = \is_string($context->getInfo('url')) && '' !== $context->getInfo('url') ? $context->getInfo('url') : $call->url;
+        $url = \is_string($context->getInfo('url')) && '' !== $context->getInfo('url') ? $context->getInfo('url') : $this->absolute($call->url);
 
         $status = null;
         $message = null;
