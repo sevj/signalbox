@@ -24,6 +24,7 @@ final readonly class Messages
     public function __construct(
         private Connection $connection,
         private Problems $problems,
+        private ProblemOpened $opened = new ProblemOpened(),
     ) {
     }
 
@@ -71,7 +72,7 @@ final readonly class Messages
         // The partner, channel and endpoint the send was opened with (the failure event may not know them).
         $row = $this->connection->fetchAssociative('SELECT partner, channel, method, endpoint, url, sent_at FROM '.SendTable::NAME.' WHERE id = ?', [$send->id]) ?: [];
         $text = static fn (string $column, string $default): string => \is_string($row[$column] ?? null) ? $row[$column] : $default;
-        $problem = $this->problems->record(new Send(
+        $failure = new Send(
             id: $send->id,
             partner: $text('partner', $send->partner),
             channel: $text('channel', $send->channel),
@@ -86,7 +87,9 @@ final readonly class Messages
             attempts: 1,
             requestId: null,
             sentAt: $send->sentAt,
-        ));
+        );
+        $problem = $this->problems->record($failure);
+        $this->opened->tell($failure, $problem);
         $this->connection->update(SendTable::NAME, [
             'category' => $send->category?->value,
             'status' => $send->status,

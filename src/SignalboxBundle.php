@@ -33,6 +33,7 @@ use Signalbox\Log\Files;
 use Signalbox\Log\FlushSendLog;
 use Signalbox\Log\Maintenance;
 use Signalbox\Log\Messages;
+use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Redactor;
 use Signalbox\Log\Schema;
@@ -204,9 +205,10 @@ final class SignalboxBundle extends AbstractBundle
         $connection = service(str_contains($config['connection'], '.') ? $config['connection'] : 'doctrine.dbal.'.$config['connection'].'_connection');
 
         $services->set(Problems::class)->args([$connection]);
-        $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service('event_dispatcher')->nullOnInvalid()]);
+        $services->set(ProblemOpened::class)->args([service('event_dispatcher')->nullOnInvalid()]);
+        $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service(ProblemOpened::class)]);
         $services->set(SignalboxRecurringTasks::class)->tag('switchyard.recurring_task_provider');
-        $services->set(Messages::class)->args([$connection, service(Problems::class)]);
+        $services->set(Messages::class)->args([$connection, service(Problems::class), service(ProblemOpened::class)]);
         $services->set(Files::class)->args([$connection]);
         foreach ($config['files'] as $name => $file) {
             $id = 'signalbox.files.'.$name;
