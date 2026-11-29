@@ -312,6 +312,7 @@ alert:
   problem_opened: Un problème s'ouvre
   failure_rate: Taux d'échec d'un partenaire
   credentials: Identifiants d'un partenaire
+  create: Créer une alerte…
   attribute:
     partner: partenaire
     category: catégorie

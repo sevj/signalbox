@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- A partner's page shows "Create an alert…" when Flagman is installed and the user may create rules: the rule
+  editor opens on the problems of that partner (switchyard-kit's `sy_alert_rule_url()`, needs switchyard-kit 1.4:
+  raise the constraint at release).
+
+### Fixed
+
+- `tests/Functional`, declared in phpunit.dist.xml, is kept in the repository: PHPUnit 13 stops on a missing
+  test directory.
+
 ## [0.6.1] - 2026-11-29
 
 ### Fixed

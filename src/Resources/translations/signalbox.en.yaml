@@ -315,6 +315,7 @@ alert:
   attribute:
     partner: partner
     category: category
+  create: Create an alert…
 
 channel:
   http: HTTP
