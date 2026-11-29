@@ -73,3 +73,22 @@ the partner's message: `crm rejected POST /contacts (400 INVALID_EMAIL_ADDRESS):
 `bin/console signalbox:maintain` resolves the quiet problems and prunes the log (successes after
 `retention.successes` hours, failures after `retention.failures` days). Headway runs it every 5 minutes
 when it is installed; otherwise, schedule it.
+
+## Messages (0.2)
+
+Mails sent through Symfony Mailer, SMS and chat messages through Symfony Notifier are logged too, with no
+change to the application's code: each message is a send of the `mail`, `sms` or `chat` channel, its
+partner the transport, with its recipients, subject, template, attachments and timeline (queued, sent,
+failed, held). Mails to a blocked address (a hard bounce, a spam complaint, or blocked by an operator on the
+"Blocked addresses" screen) are held before they reach the provider.
+
+```yaml
+signalbox:
+  messages:
+    bodies: false            # true keeps each mail's body for body_days, to show it as rendered
+    body_days: 7
+    mask_recipients: viewers # viewers | nobody | everyone
+```
+
+Delivered and bounced statuses come with the deferred outcomes (design section 11.3), once Tollbooth
+receives the providers' reports.

@@ -25,12 +25,16 @@ use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\BlockedAddresses;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\FlushSendLog;
 use Signalbox\Log\Maintenance;
+use Signalbox\Log\Messages;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
+use Signalbox\Message\MailListener;
+use Signalbox\Message\NotifierListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
 use Switchyard\Kit\Product\ProductInterface;
@@ -39,6 +43,8 @@ use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\Mailer\Event\MessageEvent as MailerMessageEvent;
+use Symfony\Component\Notifier\Event\MessageEvent as NotifierMessageEvent;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -88,6 +94,16 @@ final class SignalboxBundle extends AbstractBundle
                     ->addDefaultsIfNotSet()
                     ->children()
                         ->integerNode('resolve_after')->defaultValue(1800)->min(60)->info('Seconds without a failure after which a problem is resolved.')->end()
+                    ->end()
+                ->end()
+                ->arrayNode('messages')
+                    ->info('Mails through Symfony Mailer, SMS and chat through Symfony Notifier.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->booleanNode('enabled')->defaultTrue()->end()
+                        ->booleanNode('bodies')->defaultFalse()->info('Keep each mail\'s body, to show it as rendered.')->end()
+                        ->integerNode('body_days')->defaultValue(7)->min(1)->info('Days a kept body stays.')->end()
+                        ->enumNode('mask_recipients')->values(['viewers', 'nobody', 'everyone'])->defaultValue('viewers')->info('Who sees recipients masked on the screens.')->end()
                     ->end()
                 ->end()
                 ->arrayNode('retention')
@@ -159,7 +175,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -169,6 +185,19 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(Problems::class)->args([$connection]);
         $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service('event_dispatcher')->nullOnInvalid()]);
         $services->set(SignalboxRecurringTasks::class)->tag('switchyard.recurring_task_provider');
+        $services->set(Messages::class)->args([$connection, service(Problems::class)]);
+        $services->set(BlockedAddresses::class)->args([$connection]);
+        $container->parameters()->set('signalbox.mask_recipients', $config['messages']['mask_recipients']);
+        if ($config['messages']['enabled'] && class_exists(MailerMessageEvent::class)) {
+            $services->set(MailListener::class)
+                ->args([service(SendLogInterface::class), service(Messages::class), service(BlockedAddresses::class), service(SendContext::class), service(CurrentCause::class), $config['messages']['bodies'], $config['messages']['body_days']])
+                ->tag('kernel.event_subscriber');
+        }
+        if ($config['messages']['enabled'] && class_exists(NotifierMessageEvent::class)) {
+            $services->set(NotifierListener::class)
+                ->args([service(SendLogInterface::class), service(Messages::class), service(BlockedAddresses::class), service(SendContext::class), service(CurrentCause::class)])
+                ->tag('kernel.event_subscriber');
+        }
         $services->set(Maintenance::class)->args([$connection, service(Problems::class), $config['problems']['resolve_after'], $config['retention']['successes'], $config['retention']['failures']]);
         $services->set(MaintainCommand::class)->args([service(Maintenance::class)])->autoconfigure();
         $services->alias(SendLogInterface::class, DbalSendLog::class);
@@ -223,11 +252,11 @@ final class SignalboxBundle extends AbstractBundle
             return;
         }
 
-        $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid()]);
-        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after']]);
+        $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid(), service('security.token_storage')->nullOnInvalid()]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(DashboardController::class)
-            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class)])
+            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
             ->public()
             ->tag('controller.service_arguments');
 

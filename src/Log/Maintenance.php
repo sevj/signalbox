@@ -37,6 +37,8 @@ final readonly class Maintenance
         $sends += (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME.' WHERE sent_at < ?', [$failures]);
         $problems = (int) $this->connection->executeStatement('DELETE FROM '.ProblemTable::NAME.' WHERE resolved_at IS NOT NULL AND resolved_at < ?', [$failures]);
 
+        (new Messages($this->connection, $this->problems))->prune($now);
+
         return ['resolved' => $resolved, 'pruned_sends' => $sends, 'pruned_problems' => $problems];
     }
 }

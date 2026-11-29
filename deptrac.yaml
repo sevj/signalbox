@@ -34,6 +34,10 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Signalbox\\Signal\\.*
+    - name: Message
+      collectors:
+        - type: classLike
+          value: ^Signalbox\\Message\\.*
     - name: Context
       collectors:
         - type: classLike
@@ -43,7 +47,7 @@ deptrac:
         - type: classLike
           value: ^Signalbox\\Command\\.*
   ruleset:
-    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal]
+    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal, Message]
     Auth: ~
     Error: ~
     Log: [Error]
@@ -52,4 +56,5 @@ deptrac:
     Signal: [Error, Health, Http, Log]
     Dashboard: [Auth, Error, Health, Http, Log]
     Context: ~
+    Message: [Context, Error, Log]
     Command: [Log]

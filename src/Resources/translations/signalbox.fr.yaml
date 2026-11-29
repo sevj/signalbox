@@ -2,6 +2,7 @@ nav:
   partners: Partenaires
   problems: Problèmes
   sends: Envois
+  blocked: Adresses bloquées
   health: Santé
 
 ago:
@@ -62,6 +63,7 @@ filter:
   result: résultat
   period: période
   cause: cause
+  channel: canal
   tag: étiquette
   tag_placeholder: commande 10482, un client…
   all: tous
@@ -231,6 +233,7 @@ sends:
   facts:
     attempts: '<b>Essais 2</b> = la requête a été rejouée une fois après un 401, avec un nouveau jeton'
     retries: Aucune autre relance
+    masked: Destinataires masqués pour les lecteurs
 
 send:
   request_id: id de requête
@@ -312,3 +315,70 @@ alert:
   attribute:
     partner: partenaire
     category: catégorie
+
+channel:
+  http: HTTP
+  mail: mail
+  sms: SMS
+  chat: chat
+
+message:
+  title: Message
+  to: à
+  subject: objet
+  template: template
+  size: taille
+  kb: Ko
+  attachments: pièces jointes
+  provider_id: id fournisseur
+  body: Contenu
+  no_body: Non conservé (messages.bodies est désactivé).
+  body_masked: Conservé, mais masqué pour les lecteurs.
+  status:
+    queued: en file
+    sending: en envoi
+    sent: envoyé
+    failed: en échec
+    held: retenu
+    delivered: délivré
+    bounced: rejeté
+    complained: signalé comme spam
+  explain:
+    queued: dans la file, un worker l'envoie
+    sending: confié au transport
+    sent: accepté par le fournisseur
+    failed: refusé avant que le fournisseur l'accepte
+    held: non envoyé aux adresses bloquées
+    delivered: le fournisseur dit qu'il est arrivé
+    bounced: le fournisseur dit qu'il n'est pas arrivé
+    complained: le destinataire l'a signalé comme spam
+
+blocked:
+  title: Adresses bloquées
+  crumb: adresses bloquées
+  search: Filtrer par adresse
+  sub: '{0} Aucune adresse bloquée|{1} 1 adresse · plus rien ne part vers elle|]1,Inf[ %count% adresses · plus rien ne part vers elles'
+  col:
+    address: Adresse
+    reason: Raison
+    since: Depuis
+    held: Retenus
+  reason:
+    hard_bounce: rejet définitif
+    complaint: signalé comme spam
+    operator: bloquée à la main
+  by: par %by%
+  last_send: dernier message
+  unblock: Débloquer
+  unblock_confirm:
+    title: Débloquer cette adresse ?
+    text: Les messages repartiront vers elle. À faire une fois l'adresse corrigée.
+  add: Bloquer une adresse
+  reason_label: Pourquoi
+  block: Bloquer
+  empty: Aucune adresse bloquée.
+  done:
+    blocked: L'adresse est bloquée.
+    unblocked: L'adresse est débloquée.
+  facts:
+    rule: Bloquée après un rejet définitif ou un signalement comme spam, jamais après un rejet temporaire ; les mails vers elle sont retenus avant d'atteindre le fournisseur

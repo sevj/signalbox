@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- Messages: mails sent through Symfony Mailer, SMS and chat messages through Symfony Notifier are logged as sends of the `mail`, `sms` and `chat` channels, with their recipients, subject, template, attachments and timeline. Failures are grouped into problems like calls.
+- Blocked addresses: mails to a blocked address are held before they reach the provider; operators block and unblock addresses on a new screen.
+- The Sends screen filters by channel and shows recipients and subject; recipients are masked for viewers (`messages.mask_recipients`). The send page shows a message's timeline, details and body when kept (`messages.bodies`).
+
 ## [0.1.2] - 2026-11-29
 
 ### Fixed

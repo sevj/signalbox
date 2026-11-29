@@ -2,6 +2,7 @@ nav:
   partners: Partners
   problems: Problems
   sends: Sends
+  blocked: Blocked addresses
   health: Health
 
 ago:
@@ -62,6 +63,7 @@ filter:
   result: result
   period: period
   cause: cause
+  channel: channel
   tag: tag
   tag_placeholder: order 10482, a customer…
   all: all
@@ -231,6 +233,7 @@ sends:
   facts:
     attempts: '<b>Attempts 2</b> = replayed once after a 401, with a new token'
     retries: No other retry
+    masked: Recipients are masked for viewers
 
 send:
   request_id: request id
@@ -312,3 +315,70 @@ alert:
   attribute:
     partner: partner
     category: category
+
+channel:
+  http: HTTP
+  mail: mail
+  sms: SMS
+  chat: chat
+
+message:
+  title: Message
+  to: to
+  subject: subject
+  template: template
+  size: size
+  kb: KB
+  attachments: attachments
+  provider_id: provider's id
+  body: Body
+  no_body: Not kept (messages.bodies is off).
+  body_masked: Kept, but hidden from viewers.
+  status:
+    queued: queued
+    sending: sending
+    sent: sent
+    failed: failed
+    held: held
+    delivered: delivered
+    bounced: bounced
+    complained: marked as spam
+  explain:
+    queued: in the queue, a worker sends it
+    sending: handed to the transport
+    sent: accepted by the provider
+    failed: refused before the provider accepted it
+    held: not sent to blocked addresses
+    delivered: the provider says it arrived
+    bounced: the provider says it did not arrive
+    complained: the recipient marked it as spam
+
+blocked:
+  title: Blocked addresses
+  crumb: blocked addresses
+  search: Filter by address
+  sub: '{0} No blocked address|{1} 1 address · nothing is sent to it|]1,Inf[ %count% addresses · nothing is sent to them'
+  col:
+    address: Address
+    reason: Reason
+    since: Since
+    held: Held
+  reason:
+    hard_bounce: hard bounce
+    complaint: marked as spam
+    operator: blocked by hand
+  by: by %by%
+  last_send: latest message
+  unblock: Unblock
+  unblock_confirm:
+    title: Unblock this address?
+    text: Messages to it are sent again. Do it once the address is fixed.
+  add: Block an address
+  reason_label: Why
+  block: Block
+  empty: No blocked address.
+  done:
+    blocked: The address is blocked.
+    unblocked: The address is unblocked.
+  facts:
+    rule: Blocked after a hard bounce or a spam complaint, never after a soft bounce; mails to them are held before they reach the provider

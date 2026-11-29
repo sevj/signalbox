@@ -8,6 +8,8 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\Messages;
+use Signalbox\Log\MessageTable;
 use Signalbox\Log\Problems;
 use Signalbox\Log\ProblemTable;
 use Signalbox\Log\SendTable;
@@ -25,6 +27,7 @@ final readonly class Board
         private Connection $connection,
         private PartnerRegistry $partners,
         private int $resolveAfter = 1800,
+        private ?Messages $messages = null,
     ) {
     }
 
@@ -152,9 +155,12 @@ final readonly class Board
      */
     public function sends(array $filters, int $limit = self::PAGE): array
     {
-        $query = $this->connection->createQueryBuilder()->select('*')->from(SendTable::NAME);
+        $query = $this->connection->createQueryBuilder()
+            ->select('s.*', 'm.recipients AS message_recipients', 'm.subject AS message_subject', 'm.status AS message_status')
+            ->from(SendTable::NAME, 's')
+            ->leftJoin('s', MessageTable::NAME, 'm', 'm.send_id = s.id');
         $this->filterSends($query, $filters);
-        $query->orderBy('sent_at', 'DESC')->setMaxResults($limit);
+        $query->orderBy('s.sent_at', 'DESC')->setMaxResults($limit);
 
         return array_map(fn (array $send): array => $this->sendRow($send), $query->executeQuery()->fetchAllAssociative());
     }
@@ -180,6 +186,7 @@ final readonly class Board
             );
             $row['renewal'] = false !== $renewal ? $this->sendRow($renewal) : null;
         }
+        $row['envelope'] = 'http' !== $row['channel'] ? $this->messages?->find($id) : null;
         $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.ProblemTable::NAME.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
 
         return $row;
@@ -330,6 +337,9 @@ final readonly class Board
             'body' => $send['body_excerpt'],
             'sent_at' => $this->time($send['sent_at']),
             'problem_id' => $send['problem_id'],
+            'recipients' => self::list($send['message_recipients'] ?? null),
+            'subject' => \is_string($send['message_subject'] ?? null) ? $send['message_subject'] : null,
+            'message_status' => \is_string($send['message_status'] ?? null) ? $send['message_status'] : null,
         ];
     }
 
@@ -338,35 +348,45 @@ final readonly class Board
      */
     private function filterSends(QueryBuilder $query, array $filters): void
     {
-        foreach (['partner' => 'partner', 'category' => 'category', 'problem' => 'problem_id'] as $filter => $column) {
+        foreach (['partner' => 's.partner', 'category' => 's.category', 'problem' => 's.problem_id', 'channel' => 's.channel'] as $filter => $column) {
             if (null !== ($filters[$filter] ?? null) && '' !== $filters[$filter]) {
                 $query->andWhere($column.' = :'.$filter)->setParameter($filter, $filters[$filter]);
             }
         }
 
         match ($filters['result'] ?? null) {
-            'failed' => $query->andWhere('category IS NOT NULL'),
-            'succeeded' => $query->andWhere('category IS NULL'),
-            'replayed' => $query->andWhere('attempts > 1'),
+            'failed' => $query->andWhere('s.category IS NOT NULL'),
+            'succeeded' => $query->andWhere('s.category IS NULL'),
+            'replayed' => $query->andWhere('s.attempts > 1'),
             default => null,
         };
 
         if (null !== ($filters['cause'] ?? null) && '' !== $filters['cause']) {
             if ('none' === $filters['cause']) {
-                $query->andWhere('cause IS NULL');
+                $query->andWhere('s.cause IS NULL');
             } else {
-                $query->andWhere('cause LIKE :cause')->setParameter('cause', str_replace(['%', '_'], ['\%', '\_'], $filters['cause']).(str_contains($filters['cause'], ':') ? '' : ':').'%');
+                $query->andWhere('s.cause LIKE :cause')->setParameter('cause', str_replace(['%', '_'], ['\%', '\_'], $filters['cause']).(str_contains($filters['cause'], ':') ? '' : ':').'%');
             }
         }
 
         if (null !== ($filters['tag'] ?? null) && '' !== $filters['tag']) {
-            $query->andWhere('tags LIKE :tag')->setParameter('tag', '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['tag']).'%');
+            $query->andWhere('(s.tags LIKE :tag OR m.recipients LIKE :tag)')->setParameter('tag', '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['tag']).'%');
         }
 
         $period = ['1h' => '-1 hour', '24h' => '-24 hours', '7d' => '-7 days'][$filters['period'] ?? ''] ?? null;
         if (null !== $period) {
-            $query->andWhere('sent_at >= :since')->setParameter('since', Problems::time(new \DateTimeImmutable($period)));
+            $query->andWhere('s.sent_at >= :since')->setParameter('since', Problems::time(new \DateTimeImmutable($period)));
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function list(mixed $json): array
+    {
+        $decoded = \is_string($json) ? json_decode($json, true) : null;
+
+        return \is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
     }
 
     private function time(mixed $value): \DateTimeImmutable

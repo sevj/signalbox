@@ -10,7 +10,13 @@
 </div>
 
 <form class="sy-filters" method="get" action="{{ path('signalbox_sends') }}">
-<label class="sy-flt{{ filters.partner ? ' on' : '' }}">{{ 'filter.partner'|trans }} <select name="partner" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for name in partners %}<option{{ filters.partner == name ? ' selected' : '' }}>{{ name }}</option>{% endfor %}</select></label>
+<div class="sy-segs" role="group" aria-label="{{ 'filter.channel'|trans }}">
+<a class="sy-seg{{ filters.channel is null ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({channel: ''})) }}">{{ 'filter.all'|trans }}</a>
+{% for channel in channels %}<a class="sy-seg{{ filters.channel == channel ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({channel: channel})) }}">{{ ('channel.' ~ channel)|trans|lower }}</a>{% endfor %}
+</div>
+{% if filters.channel %}<input type="hidden" name="channel" value="{{ filters.channel }}">{% endif %}
+<label class="sy-flt{{ filters.partner ? ' on' : '' }}">{{ 'filter.partner'|trans }} <input type="text" name="partner" value="{{ filters.partner }}" list="sb-partners" size="10" data-autosubmit></label>
+<datalist id="sb-partners">{% for name in partners %}<option value="{{ name }}"></option>{% endfor %}</datalist>
 <label class="sy-flt{{ filters.result ? ' on' : '' }}">{{ 'filter.result'|trans }} <select name="result" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for r in results %}<option value="{{ r }}"{{ filters.result == r ? ' selected' : '' }}>{{ ('sends.result.' ~ r)|trans }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.category ? ' on' : '' }}">{{ 'filter.category'|trans }} <select name="category" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for c in categories %}<option value="{{ c.value }}"{{ filters.category == c.value ? ' selected' : '' }}>{{ ('category.' ~ c.value)|trans|lower }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.period != '24h' ? ' on' : '' }}">{{ 'filter.period'|trans }} <select name="period" data-autosubmit>{% for period in periods %}<option value="{{ period }}"{{ filters.period == period ? ' selected' : '' }}>{{ ('filter.periods.' ~ period)|trans }}</option>{% endfor %}</select></label>
@@ -21,14 +27,18 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: 96px 120px minmax(260px, 2fr) 110px 170px 80px 64px minmax(200px, 1.3fr); --min: 1180px">
-<div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'filter.partner'|trans }}</span><span role="columnheader">{{ 'sends.col.request'|trans }}</span><span role="columnheader">{{ 'sends.col.status'|trans }}</span><span role="columnheader">{{ 'filter.category'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.attempts'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span></div>
+<div class="sy-table" role="table" style="--cols: 96px 76px 120px minmax(260px, 2fr) 130px 170px 80px 64px minmax(200px, 1.3fr); --min: 1260px">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'filter.partner'|trans }}</span><span role="columnheader">{{ 'sends.col.request'|trans }}</span><span role="columnheader">{{ 'sends.col.status'|trans }}</span><span role="columnheader">{{ 'filter.category'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.attempts'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span></div>
 {% for send in rows %}
-<a class="sy-tr{{ send.category in ['auth', 'partner_failure', 'network'] ? ' bad' : '' }}" role="row" href="{{ path('signalbox_send', {id: send.id}) }}" data-search-text="{{ send.partner }} {{ send.method }} {{ send.path }} {{ send.code }} {{ send.request_id }} {{ send.tags|join(' ') }}">
+{% set http = send.channel == 'http' %}
+<a class="sy-tr{{ send.category in ['auth', 'partner_failure', 'network'] ? ' bad' : '' }}" role="row" href="{{ path('signalbox_send', {id: send.id}) }}" data-search-text="{{ send.partner }} {{ send.method }} {{ send.path }} {{ send.code }} {{ send.request_id }} {{ send.subject }} {{ send.tags|join(' ') }}">
 <span role="cell"><span class="sy-cell-label">{{ 'sends.col.time'|trans }}</span>{{ sb.clock(send.sent_at) }}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'filter.channel'|trans }}</span>{{ sb.channel(send.channel) }}</span>
 <span role="cell"><span class="sy-cell-label">{{ 'filter.partner'|trans }}</span>{{ send.partner }}</span>
-<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'sends.col.request'|trans }}</span>{{ sb.request(send) }}{% if send.tags is not empty %}<small>{% for k, v in send.tags %}{{ k }}={{ v }}{{ not loop.last ? ' · ' : '' }}{% endfor %}</small>{% endif %}</span>
-<span role="cell"><span class="sy-cell-label">{{ 'sends.col.status'|trans }}</span>{{ sb.status(send) }}</span>
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'sends.col.request'|trans }}</span>
+{% if http %}{{ sb.request(send) }}{% else %}<span>→ {{ sb.recipients(send.recipients, mask) }}</span>{% if send.subject %}<small>{{ send.subject|sy_truncate(80) }}</small>{% endif %}{% endif %}
+{% if http and send.tags is not empty %}<small>{% for k, v in send.tags %}{{ k }}={{ v }}{{ not loop.last ? ' · ' : '' }}{% endfor %}</small>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'sends.col.status'|trans }}</span>{% if http %}{{ sb.status(send) }}{% elseif send.message_status %}{{ sb.message_status(send.message_status) }}{% endif %}</span>
 <span role="cell"><span class="sy-cell-label">{{ 'filter.category'|trans }}</span>{% if send.category %}{{ sb.category(send.category) }}{% elseif send.attempts > 1 %}<span class="sy-mu">{{ 'sends.renewed'|trans }}</span>{% else %}<span class="sy-mu">—</span>{% endif %}</span>
 <span role="cell" class="r"><span class="sy-cell-label">{{ 'sends.col.duration'|trans }}</span>{{ sb.duration(send.duration_ms) }}</span>
 <span role="cell" class="r"><span class="sy-cell-label">{{ 'sends.col.attempts'|trans }}</span>{{ send.attempts }}</span>
@@ -39,6 +49,6 @@
 {% endfor %}
 </div>
 </div>
-<div class="sy-facts"><span>{{ 'sends.facts.attempts'|trans|raw }}</span><span>{{ 'sends.facts.retries'|trans }}</span></div>
+<div class="sy-facts"><span>{{ 'sends.facts.attempts'|trans|raw }}</span><span>{{ 'sends.facts.retries'|trans }}</span>{% if mask %}<span>{{ 'sends.facts.masked'|trans }}</span>{% endif %}</div>
 </section>
 {% endblock %}
