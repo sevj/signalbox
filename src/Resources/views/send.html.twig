@@ -21,7 +21,7 @@
 
 <div class="sb-cols">
 <div>
-{% if s.envelope %}{{ include('@Signalbox/_message.html.twig', {m: s.envelope, mask: mask}) }}{% else %}
+{% if s.envelope %}{{ include('@Signalbox/_message.html.twig', {m: s.envelope, mask: mask}) }}{% elseif s.file %}{{ include('@Signalbox/_file.html.twig', {f: s.file, s: s}) }}{% else %}
 <section class="sy-panel">
 <div class="sy-ph"><h2>{{ 'send.story'|trans }}</h2>{% if s.attempts > 1 %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'send.unseen'|trans }}</span>{% endif %}</div>
 <div class="sb-steps">

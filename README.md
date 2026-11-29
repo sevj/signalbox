@@ -92,3 +92,24 @@ signalbox:
 
 Delivered and bounced statuses come with the deferred outcomes (design section 11.3), once Tollbooth
 receives the providers' reports.
+
+## Files (0.3)
+
+Files dropped at partners (an order file on a carrier's SFTP, an export to an ERP's bucket) go through the
+partner's Flysystem storage, wrapped by Signalbox: writes, moves, copies and deletions are logged as sends of
+the `file` channel, with path, size and SHA-256. A failure is logged with the storage's own words and
+classified, then the original Flysystem exception is thrown again, so `catch (UnableToWriteFile)` keeps
+working. Reads are not logged.
+
+```yaml
+signalbox:
+  files:
+    carrier_sftp:
+      storage: carrier.storage     # the host's Flysystem storage (league/flysystem-bundle or a service)
+      keep: false                  # true keeps a copy of each file written (2 MB at most) for keep_days
+      expires_at: '2027-02-01'     # its SSH key or password: health warns 30 days before
+```
+
+```php
+public function __construct(private FilesystemOperator $carrierSftpFiles) {}
+```

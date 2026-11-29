@@ -25,7 +25,7 @@ final readonly class DashboardController
 {
     private const array RESULTS = ['failed', 'succeeded', 'replayed'];
     private const array PERIODS = ['1h', '24h', '7d'];
-    private const array CHANNELS = ['http', 'mail', 'sms', 'chat'];
+    private const array CHANNELS = ['http', 'mail', 'sms', 'chat', 'file'];
 
     public function __construct(
         private Board $board,

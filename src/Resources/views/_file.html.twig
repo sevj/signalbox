@@ -1,0 +1,19 @@
+{% trans_default_domain 'signalbox' %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'file.title'|trans }} <small>{{ ('file.op.' ~ s.method|lower)|trans }}</small></h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'file.path'|trans }}</dt><dd>{{ f.path }}</dd>
+{% if f.target %}<dt>{{ 'file.target'|trans }}</dt><dd>{{ f.target }}</dd>{% endif %}
+{% if f.size is not null %}<dt>{{ 'file.size'|trans }}</dt><dd>{{ f.size|sy_number }} {{ 'file.bytes'|trans }}</dd>{% endif %}
+{% if f.sha256 %}<dt>SHA-256</dt><dd>{{ f.sha256 }}</dd>{% endif %}
+<dt>{{ 'file.copy'|trans }}</dt><dd>{{ f.kept ? 'file.kept'|trans({'%until%': f.copy_until|slice(0, 16)}) : 'file.not_kept'|trans }}</dd>
+</dl></div>
+</section>
+
+{% if s.category %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'file.storage_says'|trans }}</h2></div>
+<pre class="sy-code" style="white-space: pre-wrap">{{ s.message }}</pre>
+<div class="sy-facts"><span>{{ 'file.rethrown'|trans({'%class%': s.code}) }}</span></div>
+</section>
+{% endif %}

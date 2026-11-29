@@ -8,6 +8,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\Files;
 use Signalbox\Log\Messages;
 use Signalbox\Log\MessageTable;
 use Signalbox\Log\Problems;
@@ -28,6 +29,7 @@ final readonly class Board
         private PartnerRegistry $partners,
         private int $resolveAfter = 1800,
         private ?Messages $messages = null,
+        private ?Files $files = null,
     ) {
     }
 
@@ -186,7 +188,8 @@ final readonly class Board
             );
             $row['renewal'] = false !== $renewal ? $this->sendRow($renewal) : null;
         }
-        $row['envelope'] = 'http' !== $row['channel'] ? $this->messages?->find($id) : null;
+        $row['envelope'] = \in_array($row['channel'], ['mail', 'sms', 'chat'], true) ? $this->messages?->find($id) : null;
+        $row['file'] = 'file' === $row['channel'] ? $this->files?->find($id) : null;
         $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.ProblemTable::NAME.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
 
         return $row;

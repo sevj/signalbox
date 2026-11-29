@@ -27,6 +27,7 @@ final readonly class Schema
         SendTable::define($schema);
         ProblemTable::define($schema);
         MessageTable::define($schema);
+        FileTable::define($schema);
 
         $manager = $this->connection->createSchemaManager();
         $platform = $this->connection->getDatabasePlatform();

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
+### Added
+
+- Files: `signalbox.files.<name>` wraps a partner's Flysystem storage; writes, moves, copies and deletions are logged as sends of the `file` channel with path, size and SHA-256, grouped by path with numbers replaced (`orders-{n}-{n}.csv`). Failures are classified from the storage's message and grouped into problems; the original Flysystem exception is thrown again. Optional copy of the content (`keep`), credentials expiry in the health checks (`expires_at`).
+
 ## [0.2.0] - 2026-11-29
 
 ### Added

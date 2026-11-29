@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox;
 
+use League\Flysystem\FilesystemOperator;
 use Signalbox\Command\MaintainCommand;
 use Signalbox\Command\SetupCommand;
 use Signalbox\Command\SignalboxRecurringTasks;
@@ -21,16 +22,19 @@ use Signalbox\Dashboard\Suite\SignalboxProduct;
 use Signalbox\Dashboard\Suite\SignalboxReferences;
 use Signalbox\Dashboard\Suite\SignalboxSearch;
 use Signalbox\Dashboard\Suite\SignalboxSummary;
+use Signalbox\File\PartnerFilesystem;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\BlockedAddresses;
 use Signalbox\Log\DbalSendLog;
+use Signalbox\Log\Files;
 use Signalbox\Log\FlushSendLog;
 use Signalbox\Log\Maintenance;
 use Signalbox\Log\Messages;
 use Signalbox\Log\Problems;
+use Signalbox\Log\Redactor;
 use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Message\MailListener;
@@ -48,6 +52,7 @@ use Symfony\Component\Notifier\Event\MessageEvent as NotifierMessageEvent;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service_locator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
@@ -113,6 +118,22 @@ final class SignalboxBundle extends AbstractBundle
                         ->integerNode('failures')->defaultValue(30)->min(1)->info('Days failed sends and resolved problems are kept.')->end()
                     ->end()
                 ->end()
+                ->arrayNode('files')
+                    ->info('Partners the application drops files at: a Flysystem storage each (their SFTP, their bucket).')
+                    ->useAttributeAsKey('name')
+                    ->validate()
+                        ->ifTrue(static fn (array $files): bool => [] !== array_filter(array_keys($files), static fn (int|string $name): bool => 1 !== preg_match('/^[a-z][a-z0-9_]{0,63}$/', (string) $name)))
+                        ->thenInvalid('File partner names are lower case letters, digits and underscores, starting with a letter.')
+                    ->end()
+                    ->arrayPrototype()
+                        ->children()
+                            ->scalarNode('storage')->isRequired()->cannotBeEmpty()->info('Service id of the partner\'s Flysystem storage (a FilesystemOperator).')->end()
+                            ->booleanNode('keep')->defaultFalse()->info('Keep a copy of each file written (2 MB at most) for keep_days.')->end()
+                            ->integerNode('keep_days')->defaultValue(7)->min(1)->end()
+                            ->scalarNode('expires_at')->defaultNull()->info('Date its SSH key, password or access key expires, for the health checks.')->end()
+                        ->end()
+                    ->end()
+                ->end()
                 ->arrayNode('partners')
                     ->useAttributeAsKey('name')
                     ->validate()
@@ -175,7 +196,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -186,6 +207,16 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service('event_dispatcher')->nullOnInvalid()]);
         $services->set(SignalboxRecurringTasks::class)->tag('switchyard.recurring_task_provider');
         $services->set(Messages::class)->args([$connection, service(Problems::class)]);
+        $services->set(Files::class)->args([$connection]);
+        foreach ($config['files'] as $name => $file) {
+            $id = 'signalbox.files.'.$name;
+            $services->set($id, PartnerFilesystem::class)
+                ->args([service($file['storage']), $name, service(SendLogInterface::class), service(Files::class), inline_service(Redactor::class), service(SendContext::class), service(CurrentCause::class), $file['keep'], $file['keep_days']])
+                ->public();
+            if (interface_exists(FilesystemOperator::class)) {
+                $builder->registerAliasForArgument($id, FilesystemOperator::class, $name.'.files');
+            }
+        }
         $services->set(BlockedAddresses::class)->args([$connection]);
         $container->parameters()->set('signalbox.mask_recipients', $config['messages']['mask_recipients']);
         if ($config['messages']['enabled'] && class_exists(MailerMessageEvent::class)) {
@@ -244,7 +275,7 @@ final class SignalboxBundle extends AbstractBundle
         }
 
         $services->set(PartnerRegistry::class)->args([$settings, service_locator($clients), service(PartnerClientFactory::class)]);
-        $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache'])]);
+        $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache']), 0.05, 0.2, array_map(static fn (array $file): ?string => $file['expires_at'], $config['files'])]);
         $services->set(SignalboxAlertTypes::class)->args([service(PartnerRegistry::class)])->tag('switchyard.alert_type_provider');
         $services->set(SignalboxStates::class)->args([service(HealthChecks::class)])->tag('switchyard.signal_state_provider');
 
@@ -253,7 +284,7 @@ final class SignalboxBundle extends AbstractBundle
         }
 
         $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid(), service('security.token_storage')->nullOnInvalid()]);
-        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class)]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(DashboardController::class)
             ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
