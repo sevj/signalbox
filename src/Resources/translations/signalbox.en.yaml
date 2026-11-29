@@ -400,3 +400,20 @@ file:
   not_kept: not kept (files.<partner>.keep is off)
   storage_says: What the storage says
   rethrown: 'The application got the original %class%, so its own catch blocks keep working.'
+
+partner_section:
+  title: Outbound calls
+  calls: Calls · 1 h
+  no_calls: no call in the last hour
+  calls_value: '%calls% calls, %failures% failed (%rate% %)'
+  credentials: Credentials
+  files: Files · 24 h
+  files_value: '%operations% operations, %failures% failed'
+  last_drop: Last file dropped
+  never: never
+  problem: '%partner% · %where%: %message% (%count%×)'
+  auth:
+    renewal_failed: renewing the token fails
+    refused: the partner refuses the credentials
+    expired: credentials expired on %date%
+    expiring: credentials expire on %date%

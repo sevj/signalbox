@@ -18,6 +18,7 @@ use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
+use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
 use Signalbox\Dashboard\Suite\SignalboxProduct;
 use Signalbox\Dashboard\Suite\SignalboxReferences;
 use Signalbox\Dashboard\Suite\SignalboxSearch;
@@ -42,6 +43,7 @@ use Signalbox\Message\MailListener;
 use Signalbox\Message\NotifierListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
+use Switchyard\Contracts\Partner\PartnerKey;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -59,7 +61,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_l
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
@@ -132,6 +134,9 @@ final class SignalboxBundle extends AbstractBundle
                             ->booleanNode('keep')->defaultFalse()->info('Keep a copy of each file written (2 MB at most) for keep_days.')->end()
                             ->integerNode('keep_days')->defaultValue(7)->min(1)->end()
                             ->scalarNode('expires_at')->defaultNull()->info('Date its SSH key, password or access key expires, for the health checks.')->end()
+                            ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name.')
+                                ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
+                            ->end()
                         ->end()
                     ->end()
                 ->end()
@@ -148,6 +153,9 @@ final class SignalboxBundle extends AbstractBundle
                             ->arrayNode('headers')->useAttributeAsKey('name')->scalarPrototype()->end()->end()
                             ->scalarNode('request_id_header')->defaultValue('X-Request-Id')->end()
                             ->scalarNode('health_path')->defaultNull()->info('A path "Test the connection" calls with GET, after renewing the token.')->end()
+                            ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name: its section on the partner page.')
+                                ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
+                            ->end()
                             ->arrayNode('auth')
                                 ->addDefaultsIfNotSet()
                                 ->children()
@@ -197,7 +205,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -300,6 +308,14 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
         $services->set(SignalboxReferences::class)->args([service('router')])->tag('switchyard.reference_resolver');
+        $services->set(SignalboxPartnerSection::class)->args([
+            service(Board::class),
+            service('router'),
+            service('translator'),
+            array_combine(array_keys($config['partners']), array_map(static fn (string $name, array $partner): string => $partner['partner_key'] ?? $name, array_keys($config['partners']), $config['partners'])),
+            array_combine(array_keys($config['files']), array_map(static fn (string $name, array $file): string => $file['partner_key'] ?? $name, array_keys($config['files']), $config['files'])),
+            array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
+        ])->tag('switchyard.partner_section_provider');
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');

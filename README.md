@@ -113,3 +113,19 @@ signalbox:
 ```php
 public function __construct(private FilesystemOperator $carrierSftpFiles) {}
 ```
+
+## On the suite's partner page (0.5)
+
+With switchyard-kit 1.3+, each partner's page in the suite (`/switchyard/partners/{key}`) gets an
+"Outbound calls" section from Signalbox: calls and failure rate over the last hour, credentials state,
+files dropped over 24 hours, open problems with their first occurrence, and a sparkline of the calls.
+The partner key is the Signalbox name, or `partner_key` when the suite knows the partner under another
+key (several Signalbox partners may share one key: a CRM API and its SFTP drop):
+
+```yaml
+signalbox:
+  partners:
+    crm_api: { base_uri: 'https://crm.example', partner_key: crm }
+  files:
+    crm_exports: { storage: crm.storage, partner_key: crm }
+```
