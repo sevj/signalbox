@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Log;
+
+use Doctrine\DBAL\Connection;
+
+/**
+ * Resolves the problems that stopped failing and prunes the log: successful sends are kept a short
+ * time, failed sends and resolved problems longer.
+ *
+ * @internal
+ */
+final readonly class Maintenance
+{
+    public function __construct(
+        private Connection $connection,
+        private Problems $problems,
+        private int $resolveAfter = 1800,
+        private int $successHours = 24,
+        private int $failureDays = 30,
+    ) {
+    }
+
+    /**
+     * @return array{resolved: int, pruned_sends: int, pruned_problems: int}
+     */
+    public function run(\DateTimeImmutable $now): array
+    {
+        $resolved = $this->problems->resolveQuiet($now, $this->resolveAfter);
+
+        $successes = Problems::time($now->modify('-'.$this->successHours.' hours'));
+        $failures = Problems::time($now->modify('-'.$this->failureDays.' days'));
+
+        $sends = (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME.' WHERE category IS NULL AND sent_at < ?', [$successes]);
+        $sends += (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME.' WHERE sent_at < ?', [$failures]);
+        $problems = (int) $this->connection->executeStatement('DELETE FROM '.ProblemTable::NAME.' WHERE resolved_at IS NOT NULL AND resolved_at < ?', [$failures]);
+
+        return ['resolved' => $resolved, 'pruned_sends' => $sends, 'pruned_problems' => $problems];
+    }
+}

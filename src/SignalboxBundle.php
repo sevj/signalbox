@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox;
 
+use Signalbox\Command\MaintainCommand;
 use Signalbox\Command\SetupCommand;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
@@ -11,6 +12,8 @@ use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\FlushSendLog;
+use Signalbox\Log\Maintenance;
+use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -47,6 +50,19 @@ final class SignalboxBundle extends AbstractBundle
                     ->info('Lock factory that makes one process at a time renew a partner\'s token.')
                     ->defaultValue('lock.factory')
                     ->cannotBeEmpty()
+                ->end()
+                ->arrayNode('problems')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->integerNode('resolve_after')->defaultValue(1800)->min(60)->info('Seconds without a failure after which a problem is resolved.')->end()
+                    ->end()
+                ->end()
+                ->arrayNode('retention')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->integerNode('successes')->defaultValue(24)->min(1)->info('Hours successful sends are kept.')->end()
+                        ->integerNode('failures')->defaultValue(30)->min(1)->info('Days failed sends and resolved problems are kept.')->end()
+                    ->end()
                 ->end()
                 ->arrayNode('partners')
                     ->useAttributeAsKey('name')
@@ -109,14 +125,17 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, lock_factory: string, problems: array{resolve_after: int}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $services = $container->services();
         $connection = service(str_contains($config['connection'], '.') ? $config['connection'] : 'doctrine.dbal.'.$config['connection'].'_connection');
 
-        $services->set(DbalSendLog::class)->args([$connection]);
+        $services->set(Problems::class)->args([$connection]);
+        $services->set(DbalSendLog::class)->args([$connection, service(Problems::class)]);
+        $services->set(Maintenance::class)->args([$connection, service(Problems::class), $config['problems']['resolve_after'], $config['retention']['successes'], $config['retention']['failures']]);
+        $services->set(MaintainCommand::class)->args([service(Maintenance::class)])->autoconfigure();
         $services->alias(SendLogInterface::class, DbalSendLog::class);
         $services->set(FlushSendLog::class)->args([service(SendLogInterface::class)])->tag('kernel.event_subscriber');
         $services->set(Schema::class)->args([$connection]);

@@ -20,8 +20,10 @@ final class DbalSendLog implements SendLogInterface
     /** @var list<Send> */
     private array $pending = [];
 
-    public function __construct(private readonly Connection $connection)
-    {
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly Problems $problems,
+    ) {
     }
 
     public function record(Send $send): void
@@ -38,8 +40,10 @@ final class DbalSendLog implements SendLogInterface
         $this->pending = [];
 
         foreach ($pending as $send) {
+            $problem = $this->problems->record($send);
             $this->connection->insert(SendTable::NAME, [
                 'id' => $send->id,
+                'problem_id' => $problem,
                 'channel' => $send->channel,
                 'partner' => $send->partner,
                 'method' => $send->method,
@@ -55,7 +59,7 @@ final class DbalSendLog implements SendLogInterface
                 'cause' => $send->cause,
                 'tags' => [] !== $send->tags ? $send->tags : null,
                 'body_excerpt' => $send->bodyExcerpt,
-                'sent_at' => $send->sentAt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.v'),
+                'sent_at' => Problems::time($send->sentAt),
             ], ['tags' => Types::JSON]);
         }
     }
