@@ -69,8 +69,9 @@ final readonly class Redactor
             return match (true) {
                 1 === preg_match('/^\d+$/', $segment) => '{id}',
                 1 === preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $segment) => '{uuid}',
-                // Mixed letters and digits, long enough to be an identifier (AB-1042, 003Dn00000abcd).
-                1 === preg_match('/^(?=.*\d)(?=.*[a-z])[\w-]{6,}$/i', $segment) => '{id}',
+                // Letters with at least two digits, long enough to be an identifier (p_012, AB-1042, 003Dn00000abcd),
+                // while oauth2, v2 or s3 stay as they are.
+                1 === preg_match('/^(?=(?:.*\d){2})(?=.*[a-z])[\w-]{4,}$/i', $segment) => '{id}',
                 default => $segment,
             };
         }, explode('/', $path));

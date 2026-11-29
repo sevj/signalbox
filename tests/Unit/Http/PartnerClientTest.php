@@ -14,6 +14,7 @@ use Signalbox\Error\PartnerServerFailed;
 use Signalbox\Error\PartnerTransportFailed;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
+use Signalbox\Log\Redactor;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
 use Switchyard\Contracts\Failure\CategorizedFailure;
@@ -201,6 +202,18 @@ final class PartnerClientTest extends TestCase
 
         self::assertSame(['POST /oauth/token'], $this->calls);
         self::assertCount(2, $this->log->sends);
+        self::assertSame('/contacts', $this->log->sends[1]->endpoint, 'grouped with the calls that left');
+        self::assertSame('https://crm.example/contacts', $this->log->sends[1]->url);
+    }
+
+    public function testEndpointsGroupIdsButKeepVersionsAndWords(): void
+    {
+        $redactor = new Redactor();
+
+        self::assertSame('/api/partner/stock/{id}', $redactor->endpoint('https://p.example/api/partner/stock/p_012'));
+        self::assertSame('/oauth2/token', $redactor->endpoint('https://p.example/oauth2/token'));
+        self::assertSame('/v2/orders/{id}', $redactor->endpoint('https://p.example/v2/orders/AB-1042'));
+        self::assertSame('/s3/{id}', $redactor->endpoint('https://p.example/s3/42'));
     }
 
     public function testWhileTheTokenEndpointFailsCallsFailAtOnce(): void
