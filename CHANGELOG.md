@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
+### Changed
+
+- Signalbox's mark is a railway semaphore: a raised arm in the accent colour on a post. Its favicon follows.
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

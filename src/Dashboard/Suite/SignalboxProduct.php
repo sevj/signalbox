@@ -12,7 +12,7 @@ use Switchyard\Kit\Product\ProductInterface;
  */
 final readonly class SignalboxProduct implements ProductInterface
 {
-    public const string MARK = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="10.75" y="9" width="2.5" height="13" style="fill: var(--sy-text)"></rect><rect x="6" y="2" width="12" height="8" rx="4" style="fill: none; stroke: var(--sy-text); stroke-width: 1.8"></rect><circle cx="10" cy="6" r="1.6" style="fill: var(--sy-accent)"></circle><circle cx="14" cy="6" r="1.6" style="fill: var(--sy-faint)"></circle></svg>';
+    public const string MARK = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><rect x="10.8" y="8" width="2.4" height="13" style="fill: var(--sy-text)"></rect><rect x="7" y="20" width="10" height="2.2" style="fill: var(--sy-text)"></rect><path d="M11.4 8.4 L20.4 3 L21.9 5.6 L12.9 11 Z" style="fill: var(--sy-accent)"></path><circle cx="12" cy="9.2" r="2.3" style="fill: var(--sy-text)"></circle></svg>';
 
     public function id(): string
     {
