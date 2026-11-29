@@ -79,6 +79,15 @@ final readonly class Redactor
     }
 
     /**
+     * A file path with its numbers replaced, so the daily drops of one file group together:
+     * /outbox/orders-20261129-0030.csv becomes /outbox/orders-{n}-{n}.csv.
+     */
+    public function file(string $path): string
+    {
+        return (string) preg_replace('/\d{2,}/', '{n}', '/'.ltrim($path, '/'));
+    }
+
+    /**
      * @param array<mixed> $data
      *
      * @return array<mixed>

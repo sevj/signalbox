@@ -321,6 +321,7 @@ channel:
   mail: mail
   sms: SMS
   chat: chat
+  file: fichier
 
 message:
   title: Message
@@ -382,3 +383,20 @@ blocked:
     unblocked: L'adresse est débloquée.
   facts:
     rule: Bloquée après un rejet définitif ou un signalement comme spam, jamais après un rejet temporaire ; les mails vers elle sont retenus avant d'atteindre le fournisseur
+
+file:
+  title: Fichier
+  op:
+    write: déposé
+    move: déplacé
+    copy: copié
+    delete: supprimé
+  path: chemin
+  target: vers
+  size: taille
+  bytes: octets
+  copy: copie
+  kept: gardée jusqu'au %until%
+  not_kept: non gardée (files.<partenaire>.keep est désactivé)
+  storage_says: Ce que dit le stockage
+  rethrown: 'L''appli a reçu l''exception d''origine, %class%, ses propres catch continuent de marcher.'

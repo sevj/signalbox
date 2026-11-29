@@ -27,6 +27,8 @@ final readonly class HealthChecks
         private ?CacheItemPoolInterface $tokenCache = null,
         private float $warningRate = 0.05,
         private float $criticalRate = 0.2,
+        /** @var array<string, string|null> file partners and the date their credentials expire */
+        private array $filePartners = [],
     ) {
     }
 
@@ -39,6 +41,10 @@ final readonly class HealthChecks
         $checks = [];
         foreach ($this->partners->names() as $name) {
             $checks[] = $this->credentials($name, $now);
+            $checks[] = $this->failures($name, $now);
+        }
+        foreach ($this->filePartners as $name => $expiresAt) {
+            $checks[] = $this->expiry('credentials.'.$name, $name, $expiresAt, $now) ?? new HealthCheck('credentials.'.$name, 'credentials', HealthCheck::OK, 'health.credentials.ok', [], $name);
             $checks[] = $this->failures($name, $now);
         }
         $checks[] = $this->tokenCache();
@@ -70,18 +76,24 @@ final readonly class HealthChecks
             return new HealthCheck($id, 'credentials', $usable ? HealthCheck::WARNING : HealthCheck::CRITICAL, 'health.credentials.renewal_failed', ['%error%' => mb_substr((string) $state['error'], 0, 200)], $partner);
         }
 
-        if (null !== $settings['expires_at']) {
-            $expires = new \DateTimeImmutable($settings['expires_at']);
-            $days = (int) floor(($expires->getTimestamp() - $now->getTimestamp()) / 86400);
-            if ($days < 0) {
-                return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.expired', ['%date%' => $expires->format('Y-m-d')], $partner);
-            }
-            if ($days < 30) {
-                return new HealthCheck($id, 'credentials', $days < 7 ? HealthCheck::CRITICAL : HealthCheck::WARNING, 'health.credentials.expiring', ['%date%' => $expires->format('Y-m-d'), '%days%' => $days], $partner);
-            }
+        return $this->expiry($id, $partner, $settings['expires_at'], $now)
+            ?? new HealthCheck($id, 'credentials', HealthCheck::OK, 'health.credentials.ok', [], $partner);
+    }
+
+    private function expiry(string $id, string $partner, ?string $expiresAt, \DateTimeImmutable $now): ?HealthCheck
+    {
+        if (null === $expiresAt) {
+            return null;
         }
 
-        return new HealthCheck($id, 'credentials', HealthCheck::OK, 'health.credentials.ok', [], $partner);
+        $expires = new \DateTimeImmutable($expiresAt);
+        $days = (int) floor(($expires->getTimestamp() - $now->getTimestamp()) / 86400);
+
+        return match (true) {
+            $days < 0 => new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.expired', ['%date%' => $expires->format('Y-m-d')], $partner),
+            $days < 30 => new HealthCheck($id, 'credentials', $days < 7 ? HealthCheck::CRITICAL : HealthCheck::WARNING, 'health.credentials.expiring', ['%date%' => $expires->format('Y-m-d'), '%days%' => $days], $partner),
+            default => null,
+        };
     }
 
     private function failures(string $partner, \DateTimeImmutable $now): HealthCheck

@@ -321,6 +321,7 @@ channel:
   mail: mail
   sms: SMS
   chat: chat
+  file: file
 
 message:
   title: Message
@@ -382,3 +383,20 @@ blocked:
     unblocked: The address is unblocked.
   facts:
     rule: Blocked after a hard bounce or a spam complaint, never after a soft bounce; mails to them are held before they reach the provider
+
+file:
+  title: File
+  op:
+    write: dropped
+    move: moved
+    copy: copied
+    delete: deleted
+  path: path
+  target: to
+  size: size
+  bytes: bytes
+  copy: copy
+  kept: kept until %until%
+  not_kept: not kept (files.<partner>.keep is off)
+  storage_says: What the storage says
+  rethrown: 'The application got the original %class%, so its own catch blocks keep working.'
