@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-29
+
+### Added
+
+- `PartnerCallFailed` implements switchyard-contracts' `CategorizedFailure` (contracts ^1.1): a `rejected` call is a business failure, so Fluxx 2.6+ stops retrying the step instead of sending the same refused content again.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

@@ -16,6 +16,7 @@ use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
+use Switchyard\Contracts\Failure\CategorizedFailure;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -125,6 +126,7 @@ final class PartnerClientTest extends TestCase
             $client->request('POST', '/services/data/v61.0/sobjects/Contact', ['json' => ['Email' => 'x']])->getContent();
             self::fail('A rejected call must throw.');
         } catch (PartnerCallFailed $e) {
+            self::assertInstanceOf(CategorizedFailure::class, $e);
             self::assertTrue($e->isBusinessFailure());
             self::assertSame('crm rejected POST /services/data/v61.0/sobjects/Contact (400 INVALID_EMAIL_ADDRESS): Email: invalid email address', $e->getMessage());
             self::assertSame($this->log->last()->id, $e->sendId);
