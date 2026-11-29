@@ -4,9 +4,6 @@ nav:
   sends: Envois
   health: Santé
 
-search:
-  placeholder: Filtrer la page
-
 ago:
   now: à l'instant
   minutes: '{1} il y a 1 min|]1,Inf[ il y a %count% min'
@@ -292,3 +289,26 @@ health:
     label: cache des jetons
     shared: Partagé entre les workers
     local: 'Local à la machine (%class%) : chaque serveur demande ses propres jetons ; utilisez un pool partagé, ou indiquez signalbox.token_cache_shared: true'
+
+summary:
+  calls: Appels · 1 h
+  failures: Échecs · 1 h
+  problems: Problèmes ouverts
+
+search:
+  placeholder: Filtrer la page
+  partner: partenaire
+  problem: problème
+  send: envoi
+
+activity:
+  opened: 'problème ouvert : %problem%'
+  resolved: 'problème résolu : %problem%'
+
+alert:
+  problem_opened: Un problème s'ouvre
+  failure_rate: Taux d'échec d'un partenaire
+  credentials: Identifiants d'un partenaire
+  attribute:
+    partner: partenaire
+    category: catégorie

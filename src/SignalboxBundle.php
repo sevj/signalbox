@@ -6,6 +6,7 @@ namespace Signalbox;
 
 use Signalbox\Command\MaintainCommand;
 use Signalbox\Command\SetupCommand;
+use Signalbox\Command\SignalboxRecurringTasks;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
 use Signalbox\Dashboard\Access;
@@ -13,9 +14,13 @@ use Signalbox\Dashboard\AccessVoter;
 use Signalbox\Dashboard\Board;
 use Signalbox\Dashboard\CauseExtension;
 use Signalbox\Dashboard\DashboardController;
+use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
 use Signalbox\Dashboard\Suite\SignalboxProduct;
+use Signalbox\Dashboard\Suite\SignalboxReferences;
+use Signalbox\Dashboard\Suite\SignalboxSearch;
+use Signalbox\Dashboard\Suite\SignalboxSummary;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
@@ -26,6 +31,8 @@ use Signalbox\Log\Maintenance;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
+use Signalbox\Signal\SignalboxAlertTypes;
+use Signalbox\Signal\SignalboxStates;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -160,7 +167,8 @@ final class SignalboxBundle extends AbstractBundle
         $connection = service(str_contains($config['connection'], '.') ? $config['connection'] : 'doctrine.dbal.'.$config['connection'].'_connection');
 
         $services->set(Problems::class)->args([$connection]);
-        $services->set(DbalSendLog::class)->args([$connection, service(Problems::class)]);
+        $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service('event_dispatcher')->nullOnInvalid()]);
+        $services->set(SignalboxRecurringTasks::class)->tag('switchyard.recurring_task_provider');
         $services->set(Maintenance::class)->args([$connection, service(Problems::class), $config['problems']['resolve_after'], $config['retention']['successes'], $config['retention']['failures']]);
         $services->set(MaintainCommand::class)->args([service(Maintenance::class)])->autoconfigure();
         $services->alias(SendLogInterface::class, DbalSendLog::class);
@@ -208,6 +216,8 @@ final class SignalboxBundle extends AbstractBundle
 
         $services->set(PartnerRegistry::class)->args([$settings, service_locator($clients), service(PartnerClientFactory::class)]);
         $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache'])]);
+        $services->set(SignalboxAlertTypes::class)->args([service(PartnerRegistry::class)])->tag('switchyard.alert_type_provider');
+        $services->set(SignalboxStates::class)->args([service(HealthChecks::class)])->tag('switchyard.signal_state_provider');
 
         if (!$builder->getParameter(self::DASHBOARD)) {
             return;
@@ -224,6 +234,10 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
         $services->set(SignalboxNavigation::class)->args([$connection, service(HealthChecks::class)])->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
+        $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
+        $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
+        $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
+        $services->set(SignalboxReferences::class)->args([service('router')])->tag('switchyard.reference_resolver');
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');

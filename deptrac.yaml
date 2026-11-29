@@ -5,46 +5,51 @@ deptrac:
     - name: Bundle
       collectors:
         - type: classLike
-          value: ^Signalbox\SignalboxBundle$
+          value: ^Signalbox\\SignalboxBundle$
     - name: Auth
       collectors:
         - type: classLike
-          value: ^Signalbox\Auth\.*
+          value: ^Signalbox\\Auth\\.*
     - name: Error
       collectors:
         - type: classLike
-          value: ^Signalbox\Error\.*
+          value: ^Signalbox\\Error\\.*
     - name: Log
       collectors:
         - type: classLike
-          value: ^Signalbox.Log.*
+          value: ^Signalbox\\Log\\.*
     - name: Http
       collectors:
         - type: classLike
-          value: ^Signalbox\Http\.*
+          value: ^Signalbox\\Http\\.*
     - name: Health
       collectors:
         - type: classLike
-          value: ^Signalbox.Health.*
+          value: ^Signalbox\\Health\\.*
     - name: Dashboard
       collectors:
         - type: classLike
-          value: ^Signalbox.Dashboard.*
+          value: ^Signalbox\\Dashboard\\.*
+    - name: Signal
+      collectors:
+        - type: classLike
+          value: ^Signalbox\\Signal\\.*
     - name: Context
       collectors:
         - type: classLike
-          value: ^Signalbox.Context.*
+          value: ^Signalbox\\Context\\.*
     - name: Command
       collectors:
         - type: classLike
-          value: ^Signalbox\Command\.*
+          value: ^Signalbox\\Command\\.*
   ruleset:
-    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard]
+    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal]
     Auth: ~
     Error: ~
     Log: [Error]
     Http: [Auth, Context, Error, Log]
-    Context: ~
     Health: [Http, Log]
+    Signal: [Error, Health, Http, Log]
     Dashboard: [Auth, Error, Health, Http, Log]
+    Context: ~
     Command: [Log]
