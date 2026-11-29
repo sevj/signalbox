@@ -13,6 +13,7 @@
   .sb-cause > span:last-child, .sb-cause > a { overflow: hidden; text-overflow: ellipsis }
   .sb-req b { color: var(--sy-text); font-weight: 600 }
   .sb-quote { font: 12px var(--sy-mono); color: var(--sy-text-soft) }
+  .sb-ch { font: 600 10px var(--sy-mono); padding: 2px 6px; letter-spacing: .04em; border: 1px solid var(--sy-line-strong); color: var(--sy-text-soft); white-space: nowrap }
 
   .sb-spark { display: block; overflow: visible; margin-right: 8px; flex: none }
   .sb-spark rect { fill: var(--sy-edge) }

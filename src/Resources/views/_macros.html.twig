@@ -48,3 +48,20 @@
 <button class="sy-btn{{ primary ? ' pri' : '' }}" type="submit">{% if icon %}{{ sy_icon(icon, '14') }}{% endif %}{{ label }}</button>
 </form>
 {% endapply %}{% endmacro %}
+
+{% macro channel(channel) %}{% apply spaceless %}
+<span class="sb-ch">{{ ('channel.' ~ channel)|trans({}, 'signalbox')|upper }}</span>
+{% endapply %}{% endmacro %}
+
+{% macro message_status(status) %}{% apply spaceless %}
+{% set tones = {queued: 'waiting', sending: 'running', sent: 'ok', failed: 'bad', held: 'off', delivered: 'ok', bounced: 'bad', complained: 'warning'} %}
+<span class="sy-badge {{ tones[status] ?? 'neutral' }}">{{ ('message.status.' ~ status)|trans({}, 'signalbox')|upper }}</span>
+{% endapply %}{% endmacro %}
+
+{% macro recipient(address, mask) %}{% apply spaceless %}
+{% if not mask %}{{ address }}{% elseif '@' in address %}{% set parts = address|split('@', 2) %}{{ parts[0]|slice(0, 1) }}•••@{{ parts[1] }}{% else %}{{ address|slice(0, 6) }} •• •• {{ address|slice(-2) }}{% endif %}
+{% endapply %}{% endmacro %}
+
+{% macro recipients(list, mask) %}{% import _self as sb %}{% apply spaceless %}
+{% for address in list|slice(0, 3) %}{{ sb.recipient(address, mask) }}{{ not loop.last ? ', ' : '' }}{% endfor %}{% if list|length > 3 %} +{{ list|length - 3 }}{% endif %}
+{% endapply %}{% endmacro %}

@@ -1,0 +1,28 @@
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.story'|trans }}</h2></div>
+<div class="sb-steps">
+{% set tones = {queued: 'waiting', sending: 'running', sent: 'ok', failed: 'bad', held: 'off', delivered: 'ok', bounced: 'bad', complained: 'warning'} %}
+{% for step in m.timeline %}
+<div class="sb-step"><span class="sy-dot {{ tones[step.status] ?? 'neutral' }}"></span><span class="t"><b>{{ ('message.status.' ~ step.status)|trans }}</b>{% if step.detail %}<span>{{ step.detail }}</span>{% endif %}<small>{{ ('message.explain.' ~ step.status)|trans }}</small></span><span class="d">{{ step.at|slice(11, 8) }}</span></div>
+{% endfor %}
+</div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'message.title'|trans }}</h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'message.to'|trans }}</dt><dd>{% for address in m.recipients %}{{ sb.recipient(address, mask) }}{{ not loop.last ? ', ' : '' }}{% else %}—{% endfor %}</dd>
+<dt>{{ 'message.subject'|trans }}</dt><dd>{{ m.subject ?? '—' }}</dd>
+{% if m.template %}<dt>{{ 'message.template'|trans }}</dt><dd>{{ m.template }}</dd>{% endif %}
+{% if m.size %}<dt>{{ 'message.size'|trans }}</dt><dd>{{ (m.size / 1024)|number_format(1, ',', ' ') }} {{ 'message.kb'|trans }}</dd>{% endif %}
+{% if m.attachments is not empty %}<dt>{{ 'message.attachments'|trans }}</dt><dd>{% for a in m.attachments %}{{ a.name }}{% if a.size %} · {{ (a.size / 1024)|number_format(0, ',', ' ') }} {{ 'message.kb'|trans }}{% endif %}{{ not loop.last ? ', ' : '' }}{% endfor %}</dd>{% endif %}
+{% if m.provider_id %}<dt>{{ 'message.provider_id'|trans }}</dt><dd>{{ m.provider_id }}</dd>{% endif %}
+</dl></div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'message.body'|trans }}</h2></div>
+{% if m.body and not mask %}<pre class="sy-code" style="white-space: pre-wrap; max-height: 420px; overflow: auto">{{ m.body|striptags|trim }}</pre>{% elseif m.body %}<div class="sy-empty">{{ 'message.body_masked'|trans }}</div>{% else %}<div class="sy-empty">{{ 'message.no_body'|trans }}</div>{% endif %}
+</section>

@@ -1,0 +1,46 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% block title %}{{ 'blocked.title'|trans }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <span class="here">{{ 'blocked.crumb'|trans }}</span>{% endblock %}
+{% block search_placeholder %}{{ 'blocked.search'|trans }}{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ 'blocked.title'|trans }}</h1><div class="sub">{{ 'blocked.sub'|trans({'%count%': rows|length}) }}</div></div>
+</div>
+
+{% if done %}<div class="sy-notice"><span class="sy-dot ok"></span><span><b>{{ ('blocked.done.' ~ done)|trans }}</b></span></div>{% endif %}
+
+<section class="sy-panel">
+<div class="sy-table-wrap">
+<div class="sy-table" role="table" style="--cols: minmax(260px, 1.6fr) 90px minmax(220px, 1.4fr) 140px 90px 130px; --min: 980px">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'blocked.col.address'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'blocked.col.reason'|trans }}</span><span role="columnheader">{{ 'blocked.col.since'|trans }}</span><span role="columnheader" class="r">{{ 'blocked.col.held'|trans }}</span><span role="columnheader"></span></div>
+{% for row in rows %}
+<div class="sy-tr" role="row" data-search-text="{{ row.address }} {{ row.reason }}">
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'blocked.col.address'|trans }}</span><span class="strong">{{ sb.recipient(row.address, mask) }}</span>{% if row.last_send_id %}<small><a href="{{ path('signalbox_send', {id: row.last_send_id}) }}">{{ 'blocked.last_send'|trans }}</a></small>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'filter.channel'|trans }}</span>{{ sb.channel(row.channel) }}</span>
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'blocked.col.reason'|trans }}</span><span class="sy-badge {{ row.reason == 'complaint' ? 'warning' : (row.reason == 'operator' ? 'neutral' : 'bad') }}">{{ ('blocked.reason.' ~ row.reason)|trans|upper }}</span>{% if row.detail %}<small>{{ row.detail|sy_truncate(80) }}</small>{% endif %}{% if row.blocked_by %}<small>{{ 'blocked.by'|trans({'%by%': row.blocked_by}) }}</small>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'blocked.col.since'|trans }}</span>{{ row.blocked_at|slice(0, 16) }}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'blocked.col.held'|trans }}</span>{{ row.held }}</span>
+<span role="cell">{% if can_operate %}<form method="post" action="{{ path('signalbox_blocked_remove') }}" data-confirm="{{ 'blocked.unblock_confirm.title'|trans }}" data-confirm-text="{{ 'blocked.unblock_confirm.text'|trans }}" data-confirm-what="{{ sb.recipient(row.address, mask) }}" data-confirm-cancel="{{ 'confirm.cancel'|trans }}"><input type="hidden" name="address" value="{{ row.address }}"><input type="hidden" name="_token" value="{{ sy_token('signalbox_blocked_remove', row.address) }}"><button class="sy-btn sm" type="submit">{{ 'blocked.unblock'|trans }}</button></form>{% endif %}</span>
+</div>
+{% else %}
+<div class="sy-empty">{{ 'blocked.empty'|trans }}</div>
+{% endfor %}
+</div>
+</div>
+<div class="sy-facts"><span>{{ 'blocked.facts.rule'|trans }}</span>{% if mask %}<span>{{ 'sends.facts.masked'|trans }}</span>{% endif %}</div>
+</section>
+
+{% if can_operate %}
+<section class="sy-panel" style="margin-top: 24px">
+<div class="sy-ph"><h2>{{ 'blocked.add'|trans }}</h2></div>
+<form class="sb-pad" method="post" action="{{ path('signalbox_blocked_add') }}" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: end">
+<input type="hidden" name="_token" value="{{ sy_token('signalbox_blocked_add') }}">
+<label class="sy-field" style="flex: 1 1 260px"><span>{{ 'blocked.col.address'|trans }}</span><input type="text" name="address" required placeholder="contact@exemple.fr, +33 6 12 34 56 78"></label>
+<label class="sy-field" style="flex: 2 1 320px"><span>{{ 'blocked.reason_label'|trans }}</span><input type="text" name="detail" maxlength="300"></label>
+<button class="sy-btn" type="submit">{{ sy_icon('lock', '14') }}{{ 'blocked.block'|trans }}</button>
+</form>
+</section>
+{% endif %}
+{% endblock %}

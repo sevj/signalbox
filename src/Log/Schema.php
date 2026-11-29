@@ -26,6 +26,7 @@ final readonly class Schema
         $schema = new DbalSchema();
         SendTable::define($schema);
         ProblemTable::define($schema);
+        MessageTable::define($schema);
 
         $manager = $this->connection->createSchemaManager();
         $platform = $this->connection->getDatabasePlatform();

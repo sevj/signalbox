@@ -2,12 +2,12 @@
 {% trans_default_domain 'signalbox' %}
 {% import '@Signalbox/_macros.html.twig' as sb %}
 {% set s = send %}
-{% block title %}{{ s.method }} {{ s.path }}{% endblock %}
+{% block title %}{% if s.envelope %}{{ s.envelope.subject ?? s.endpoint }}{% else %}{{ s.method }} {{ s.path }}{% endif %}{% endblock %}
 {% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <a href="{{ path('signalbox_sends') }}">{{ 'sends.crumb'|trans }}</a> <span class="slash">/</span> <span class="here">{{ s.id|slice(-8) }}</span>{% endblock %}
 {% block body %}
 <div class="sy-head">
-<div><h1>{{ s.method }} {{ s.path }}</h1><div class="sub">{{ s.partner }} · {{ s.sent_at|date('Y-m-d H:i:s') }}{% if s.request_id %} · {{ 'send.request_id'|trans }} {{ s.request_id }}{% endif %}</div></div>
-<div class="sy-actions">{{ sb.status(s) }}{% if s.category %}{{ sb.category(s.category) }}{% elseif s.attempts > 1 %}<span class="sy-badge info">{{ 'send.replayed'|trans|upper }}</span>{% endif %}{% if s.request_id %}<button class="sy-btn sm" type="button" data-copy="{{ s.request_id }}" data-done="{{ 'send.copied'|trans }}">{{ sy_icon('copy', '14') }}{{ 'send.copy_id'|trans }}</button>{% endif %}</div>
+<div><h1>{% if s.envelope %}{{ s.envelope.subject ?? s.endpoint }}{% else %}{{ s.method }} {{ s.path }}{% endif %}</h1><div class="sub">{% if s.envelope %}{{ ('channel.' ~ s.channel)|trans|lower }} · {% endif %}{{ s.partner }} · {{ s.sent_at|date('Y-m-d H:i:s') }}{% if s.request_id %} · {{ 'send.request_id'|trans }} {{ s.request_id }}{% endif %}</div></div>
+<div class="sy-actions">{% if s.envelope %}{{ sb.message_status(s.envelope.status) }}{% else %}{{ sb.status(s) }}{% endif %}{% if s.category %}{{ sb.category(s.category) }}{% elseif s.attempts > 1 %}<span class="sy-badge info">{{ 'send.replayed'|trans|upper }}</span>{% endif %}{% if s.request_id %}<button class="sy-btn sm" type="button" data-copy="{{ s.request_id }}" data-done="{{ 'send.copied'|trans }}">{{ sy_icon('copy', '14') }}{{ 'send.copy_id'|trans }}</button>{% endif %}</div>
 </div>
 
 {% if s.category %}<div class="sy-notice {{ s.category == 'rejected' ? '' : 'bad' }}"><span class="sy-dot {{ s.category == 'rejected' ? 'info' : 'bad' }}"></span><span><b>{{ s.message ?? ('category.' ~ s.category)|trans }}</b>{% if s.code %} <span class="sy-m">{{ s.code }}</span>{% endif %}</span></div>{% endif %}
@@ -21,6 +21,7 @@
 
 <div class="sb-cols">
 <div>
+{% if s.envelope %}{{ include('@Signalbox/_message.html.twig', {m: s.envelope, mask: mask}) }}{% else %}
 <section class="sy-panel">
 <div class="sy-ph"><h2>{{ 'send.story'|trans }}</h2>{% if s.attempts > 1 %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'send.unseen'|trans }}</span>{% endif %}</div>
 <div class="sb-steps">
@@ -29,7 +30,7 @@
 <div class="sb-step"><span class="sy-dot {{ s.renewal and s.renewal.category is null ? 'info' : 'bad' }}"></span><span class="t"><b>{{ 'send.step.renewal'|trans }}{% if s.renewal %} · {{ s.renewal.status ?? '—' }}{% endif %}</b>{% if s.renewal %}<span><a href="{{ path('signalbox_send', {id: s.renewal.id}) }}">{{ s.renewal.method }} {{ s.renewal.path }}</a></span><small>{{ 'send.step.lock'|trans }}</small>{% endif %}</span><span class="d">{{ s.renewal ? sb.duration(s.renewal.duration_ms) : '' }}</span></div>
 <div class="sb-step"><span class="sy-dot {{ s.category is null ? 'ok' : 'bad' }}"></span><span class="t"><b>{{ 'send.step.second'|trans({'%status%': s.status ?? '—'}) }}</b><small>{{ 'send.step.same'|trans }}</small></span><span class="d">{{ sb.duration(s.duration_ms) }}</span></div>
 {% else %}
-<div class="sb-step"><span class="sy-dot {{ s.category is null ? 'ok' : (s.category == 'rejected' ? 'info' : 'bad') }}"></span><span class="t"><b>{{ s.status ? 'send.step.answer'|trans({'%status%': s.status}) : 'send.step.no_answer'|trans }}</b>{% if s.message %}<span>{{ s.message }}</span>{% endif %}</span><span class="d">{{ sb.duration(s.duration_ms) }}</span></div>
+<div class="sb-step"><span class="sy-dot {{ s.category is null ? 'ok' : (s.category == 'rejected' ? 'info' : 'bad') }}"></span><span class="t"><b>{{ s.status ? 'send.step.answer'|trans({'%status%': s.status}) : 'send.step.no_answer'|trans }}</b>{% if s.envelope %}<span>{{ s.message }}</span>{% endif %}</span><span class="d">{{ sb.duration(s.duration_ms) }}</span></div>
 {% endif %}
 </div>
 </section>
@@ -44,6 +45,7 @@
 <div class="sy-ph"><h2>{{ 'send.body'|trans }}</h2></div>
 {% if s.body %}<pre class="sy-code">{{ s.body }}</pre>{% else %}<div class="sy-empty">{{ ('send.no_body.' ~ (settings ? settings.bodies : 'none'))|trans }}</div>{% endif %}
 </section>
+{% endif %}
 </div>
 
 <div>

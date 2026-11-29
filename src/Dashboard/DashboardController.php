@@ -8,6 +8,7 @@ use Signalbox\Error\Category;
 use Signalbox\Health\HealthCheck;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\BlockedAddresses;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -24,6 +25,7 @@ final readonly class DashboardController
 {
     private const array RESULTS = ['failed', 'succeeded', 'replayed'];
     private const array PERIODS = ['1h', '24h', '7d'];
+    private const array CHANNELS = ['http', 'mail', 'sms', 'chat'];
 
     public function __construct(
         private Board $board,
@@ -33,6 +35,8 @@ final readonly class DashboardController
         private Environment $twig,
         private UrlGeneratorInterface $urls,
         private FormGuard $guard,
+        private ?BlockedAddresses $blocked = null,
+        private string $maskRecipients = 'viewers',
     ) {
     }
 
@@ -123,7 +127,8 @@ final readonly class DashboardController
     {
         $this->access->require(Access::VIEW);
         $filters = [
-            'partner' => $this->choice($request, 'partner', $this->partners->names()),
+            'partner' => $this->text($request, 'partner'),
+            'channel' => $this->choice($request, 'channel', self::CHANNELS),
             'result' => $this->choice($request, 'result', self::RESULTS),
             'category' => $this->choice($request, 'category', array_map(static fn (Category $c): string => $c->value, Category::cases())),
             'cause' => $this->text($request, 'cause'),
@@ -138,6 +143,8 @@ final readonly class DashboardController
             'categories' => Category::cases(),
             'results' => self::RESULTS,
             'periods' => self::PERIODS,
+            'channels' => self::CHANNELS,
+            'mask' => $this->mask(),
         ]);
     }
 
@@ -149,8 +156,47 @@ final readonly class DashboardController
 
         return $this->render('send.html.twig', [
             'send' => $send,
+            'mask' => $this->mask(),
             'settings' => \is_string($send['partner']) && $this->partners->has($send['partner']) ? $this->partners->settings($send['partner']) : null,
         ]);
+    }
+
+    #[Route('/blocked', name: 'signalbox_blocked', methods: ['GET'])]
+    public function blocked(Request $request): Response
+    {
+        $this->access->require(Access::VIEW);
+
+        return $this->render('blocked.html.twig', [
+            'rows' => $this->blocked?->all() ?? [],
+            'can_operate' => $this->access->can(Access::OPERATE),
+            'mask' => $this->mask(),
+            'done' => $request->query->getString('done'),
+        ]);
+    }
+
+    #[Route('/blocked/add', name: 'signalbox_blocked_add', methods: ['POST'])]
+    public function block(Request $request): RedirectResponse
+    {
+        $this->access->require(Access::OPERATE);
+        $this->guard->check($request, 'signalbox_blocked_add');
+        $address = trim($request->request->getString('address'));
+        if ('' !== $address && null !== $this->blocked) {
+            $detail = mb_substr(trim($request->request->getString('detail')), 0, 300);
+            $this->blocked->block($address, str_contains($address, '@') ? 'mail' : 'sms', BlockedAddresses::OPERATOR, '' === $detail ? null : $detail, $this->access->operator());
+        }
+
+        return new RedirectResponse($this->urls->generate('signalbox_blocked', ['done' => 'blocked']));
+    }
+
+    #[Route('/blocked/remove', name: 'signalbox_blocked_remove', methods: ['POST'])]
+    public function unblock(Request $request): RedirectResponse
+    {
+        $this->access->require(Access::OPERATE);
+        $address = $request->request->getString('address');
+        $this->guard->check($request, 'signalbox_blocked_remove', BlockedAddresses::normalize($address));
+        $this->blocked?->unblock($address);
+
+        return new RedirectResponse($this->urls->generate('signalbox_blocked', ['done' => 'unblocked']));
     }
 
     #[Route('/health', name: 'signalbox_health', methods: ['GET'])]
@@ -177,6 +223,15 @@ final readonly class DashboardController
         }
 
         return new RedirectResponse($this->urls->generate('signalbox_partner', ['name' => $name] + $query));
+    }
+
+    private function mask(): bool
+    {
+        return match ($this->maskRecipients) {
+            'everyone' => true,
+            'nobody' => false,
+            default => !$this->access->can(Access::OPERATE),
+        };
     }
 
     private function knownPartner(string $name): void
