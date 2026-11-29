@@ -13,6 +13,8 @@ use Signalbox\Log\Maintenance;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Switchyard\Contracts\Signal\SignalEvent;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 final class ProblemsTest extends TestCase
 {
@@ -56,6 +58,25 @@ final class ProblemsTest extends TestCase
 
         self::assertSame(2, $this->countRows('SELECT count(*) FROM signalbox_problem'));
         self::assertSame(1, $this->countRows('SELECT count(*) FROM signalbox_problem WHERE open_key IS NOT NULL'));
+    }
+
+    public function testOpeningAProblemSendsASignalOnce(): void
+    {
+        $signals = [];
+        $events = new EventDispatcher();
+        $events->addListener(SignalEvent::class, static function (SignalEvent $signal) use (&$signals): void {
+            $signals[] = $signal;
+        });
+        $this->log = new DbalSendLog($this->connection, new Problems($this->connection), $events);
+
+        $this->send('10:00', Category::PartnerFailure, 503, null, 'Service Unavailable');
+        $this->send('10:01', Category::PartnerFailure, 503, null, 'Service Unavailable');
+        $this->log->flush();
+
+        self::assertCount(1, $signals);
+        self::assertSame('signalbox.problem.opened', $signals[0]->type);
+        self::assertSame('signalbox', $signals[0]->subject->product);
+        self::assertSame(['partner' => 'crm', 'category' => 'partner_failure', 'endpoint' => 'POST /contacts', 'status' => '503', 'code' => ''], $signals[0]->attributes);
     }
 
     public function testSuccessesArePrunedBeforeFailures(): void

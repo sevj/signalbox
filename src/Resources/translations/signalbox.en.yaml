@@ -4,9 +4,6 @@ nav:
   sends: Sends
   health: Health
 
-search:
-  placeholder: Filter the page
-
 ago:
   now: just now
   minutes: '{1} 1 min ago|]1,Inf[ %count% min ago'
@@ -292,3 +289,26 @@ health:
     label: token cache
     shared: Shared between the workers
     local: 'Local to the machine (%class%): each server asks its own tokens; use a shared pool, or say signalbox.token_cache_shared: true'
+
+summary:
+  calls: Calls · 1 h
+  failures: Failures · 1 h
+  problems: Open problems
+
+search:
+  placeholder: Filter the page
+  partner: partner
+  problem: problem
+  send: send
+
+activity:
+  opened: 'problem opened: %problem%'
+  resolved: 'problem resolved: %problem%'
+
+alert:
+  problem_opened: A problem opens
+  failure_rate: A partner's failure rate
+  credentials: A partner's credentials
+  attribute:
+    partner: partner
+    category: category
