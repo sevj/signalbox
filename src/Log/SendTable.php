@@ -34,7 +34,7 @@ final class SendTable
         $table->addColumn('attempts', Types::SMALLINT);
         $table->addColumn('request_id', Types::STRING, ['length' => 64, 'notnull' => false]);
         $table->addColumn('cause', Types::STRING, ['length' => 255, 'notnull' => false]);
-        $table->addColumn('tags', Types::JSON, ['notnull' => false]);
+        $table->addColumn('tags', Types::TEXT, ['notnull' => false]);
         $table->addColumn('body_excerpt', Types::TEXT, ['notnull' => false]);
         $table->addColumn('sent_at', Types::STRING, ['length' => 23]);
         $table->addColumn('problem_id', Types::STRING, ['length' => 36, 'notnull' => false]);

@@ -1,0 +1,107 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% set p = partner %}
+{% set s = p.settings %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <a href="{{ path('signalbox_partners') }}">{{ 'partners.crumb'|trans }}</a> <span class="slash">/</span> <span class="here">{{ p.name }}</span>{% endblock %}
+{% block body %}
+{% set tokens = p.auth_type in ['client_credentials', 'provider'] %}
+<div class="sy-head">
+<div><h1>{{ p.name }}</h1><div class="sub">{{ s.base_uri }} · {{ ('auth.type.' ~ p.auth_type)|trans }}</div></div>
+{% if can_operate %}<div class="sy-actions">
+{% if tokens or s.health_path %}{{ sb.action('signalbox_partner_test', p.name, 'partner.test'|trans, {title: 'partner.test_confirm.title'|trans, text: (s.health_path ? 'partner.test_confirm.text_path' : 'partner.test_confirm.text')|trans({'%path%': s.health_path})}, 'pulse') }}{% endif %}
+{% if tokens %}{{ sb.action('signalbox_partner_renew', p.name, 'partner.renew'|trans, {title: 'partner.renew_confirm.title'|trans, text: 'partner.renew_confirm.text'|trans}, 'relaunch', true) }}{% endif %}
+</div>{% endif %}
+</div>
+
+{% if done %}<div class="sy-notice"><span class="sy-dot ok"></span><span><b>{{ ('partner.done.' ~ done)|trans }}</b></span></div>{% endif %}
+{% if error %}<div class="sy-notice bad"><span class="sy-dot bad"></span><span><b>{{ 'partner.failed'|trans }}</b> {{ error }}</span></div>{% endif %}
+{% if p.auth.tone in ['bad', 'warning'] and not error %}
+<div class="sy-notice {{ p.auth.tone == 'bad' ? 'bad' : 'warning' }}"><span class="sy-dot {{ p.auth.tone }}"></span><span><b>{{ ('auth.notice.' ~ p.auth.state)|trans({'%at%': p.auth.error_at ? sb.ago(p.auth.error_at) : '', '%until%': p.auth.token and p.auth.token.expires ? p.auth.token.expires|date('H:i') : '—', '%date%': p.auth.expires_at ? p.auth.expires_at|date('Y-m-d') : ''})|raw }}</b>{% if p.auth.error %} {{ p.auth.error }}{% endif %}</span></div>
+{% endif %}
+
+<div class="sy-stats">
+<div class="sy-stat"><div class="sy-th">{{ 'partners.figures.calls'|trans }}</div><div class="v">{{ p.calls|sy_number }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'partners.figures.failures'|trans }}</div><div class="v{{ p.failures > 0 ? (p.rate >= 0.2 ? ' bad' : ' warning') : '' }}">{{ p.failures|sy_number }}{% if p.rate is not null %} <small>{{ p.rate|sy_percent(1) }}</small>{% endif %}</div></div>
+<div class="sy-stat"><div class="sy-th">p95 · 1 h</div><div class="v">{{ sb.duration(p.p95) }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'partners.figures.problems'|trans }}</div><div class="v{{ p.problems > 0 ? ' warning' : '' }}">{{ p.problems }}</div></div>
+</div>
+
+<div class="sb-cols">
+<div>
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.traffic'|trans }} <small>{{ 'partner.traffic_window'|trans }}</small></h2>
+<div class="sy-legend"><span><i class="sb-sw ok"></i>{{ 'partner.legend.ok'|trans }}</span>{% for c in ['network', 'auth', 'quota', 'partner_failure', 'rejected'] %}<span><i class="sb-sw {{ c }}"></i>{{ ('category.' ~ c)|trans|lower }}</span>{% endfor %}</div></div>
+<div class="sy-chart">
+{% set peak = 1 %}{% for m in p.minutes %}{% set peak = max(peak, m|reduce((carry, v) => carry + v, 0)) %}{% endfor %}
+<svg class="sb-traffic" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="{{ 'partner.traffic_aria'|trans }}">
+{% for i in 0..59 %}{% set m = p.minutes[i] ?? {} %}{% set y = 140 %}
+{% for key in ['ok', 'rejected', 'quota', 'network', 'auth', 'partner_failure', 'unexpected_response'] %}{% if m[key] is defined %}{% set h = m[key] / peak * 136 %}{% set y = y - h %}<rect class="{{ key }}" x="{{ i * 10 }}" y="{{ y }}" width="8" height="{{ h }}"></rect>{% endif %}{% endfor %}
+{% endfor %}
+</svg>
+<div class="sb-axis"><span>−60 min</span><span>−45</span><span>−30</span><span>−15</span><span>{{ 'partner.now'|trans }}</span></div>
+</div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.open_problems'|trans }} <small>{{ p.problems_open|length }}</small></h2><a class="sy-m" style="font-size: 12px" href="{{ path('signalbox_problems', {partner: p.name}) }}">{{ 'partner.all_problems'|trans }} →</a></div>
+{% if p.problems_open is empty %}<div class="sy-empty">{{ 'partner.no_problem'|trans }}</div>{% else %}
+<div class="sy-table" role="table" style="--cols: minmax(240px, 2fr) 160px 110px 130px">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'problems.col.problem'|trans }}</span><span role="columnheader">{{ 'problems.col.category'|trans }}</span><span role="columnheader" class="r">{{ 'problems.col.occurrences'|trans }}</span><span role="columnheader">{{ 'problems.col.last'|trans }}</span></div>
+{% for row in p.problems_open %}
+<a class="sy-tr" role="row" href="{{ path('signalbox_problem', {id: row.id}) }}"><span role="cell" class="cell-stack"><span class="strong">{{ row.status ?? 'problems.no_answer'|trans }}{% if row.code %} {{ row.code }}{% endif %} · {{ row.method }} {{ row.endpoint }}</span><small>{{ row.message|sy_truncate(90) }}</small></span><span role="cell">{{ sb.category(row.category) }}</span><span role="cell" class="r">{{ row.occurrences|sy_number }}</span><span role="cell">{{ sb.ago(row.last_seen) }}</span></a>
+{% endfor %}
+</div>{% endif %}
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.recent'|trans }}</h2><a class="sy-m" style="font-size: 12px" href="{{ path('signalbox_sends', {partner: p.name}) }}">{{ 'partner.log'|trans }} →</a></div>
+{% if p.recent is empty %}<div class="sy-empty">{{ 'partner.no_send'|trans }}</div>{% else %}
+<div class="sy-feed">
+{% for send in p.recent %}
+<div class="sy-feed-row"><time>{{ send.sent_at|date('H:i:s') }}</time><span class="sy-dot {{ send.category is null ? 'ok' : (send.category in ['network', 'quota'] ? 'warning' : 'bad') }}"></span><a href="{{ path('signalbox_send', {id: send.id}) }}">{{ send.method }} {{ send.path }} · {{ send.status ?? ('category.' ~ send.category)|trans|lower }} · {{ sb.duration(send.duration_ms) }}{% if send.cause %} · {{ sb.cause(send.cause, true) }}{% endif %}</a></div>
+{% endfor %}
+</div>{% endif %}
+</section>
+</div>
+
+<div>
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.credentials'|trans }}</h2>{{ sb.auth(p.auth) }}</div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'partner.kv.type'|trans }}</dt><dd>{{ ('auth.type.' ~ p.auth_type)|trans }}</dd>
+{% if p.auth.token %}
+<dt>{{ 'partner.kv.obtained'|trans }}</dt><dd>{% if p.auth.token.obtained %}{{ p.auth.token.obtained|date('H:i') }} · {{ sb.ago(p.auth.token.obtained) }}{% else %}—{% endif %}</dd>
+<dt>{{ 'partner.kv.expires'|trans }}</dt><dd>{{ p.auth.token.expires ? p.auth.token.expires|date('H:i') : 'partner.kv.no_token'|trans }}</dd>
+{% if p.auth.error %}<dt>{{ 'partner.kv.last_attempt'|trans }}</dt><dd style="color: var(--sy-bad)">{{ p.auth.error_at|date('H:i') }} · {{ p.auth.error|sy_truncate(120) }}</dd>{% endif %}
+<dt>{{ 'partner.kv.renew_before'|trans }}</dt><dd>{{ s.renew_before }} s</dd>
+{% endif %}
+{% if s.expires_at %}<dt>{{ 'partner.kv.valid_until'|trans }}</dt><dd>{{ s.expires_at }}</dd>{% endif %}
+</dl></div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.settings'|trans }} <small>{{ 'partner.no_secrets'|trans }}</small></h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'partner.kv.address'|trans }}</dt><dd>{{ s.base_uri }}</dd>
+<dt>{{ 'partner.kv.timeout'|trans }}</dt><dd>{{ s.timeout ? s.timeout ~ ' s' : 'partner.kv.default'|trans }}</dd>
+<dt>{{ 'partner.kv.message'|trans }}</dt><dd>{{ s.message_paths is empty ? 'partner.kv.usual_places'|trans : s.message_paths|join(', ') }}</dd>
+<dt>{{ 'partner.kv.bodies'|trans }}</dt><dd>{{ ('partner.bodies.' ~ s.bodies)|trans }}</dd>
+<dt>{{ 'partner.kv.request_id'|trans }}</dt><dd>{{ s.request_id_header ?? '—' }}</dd>
+<dt>{{ 'partner.kv.retries'|trans }}</dt><dd>{{ 'partner.kv.no_retries'|trans }}</dd>
+</dl></div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'nav.health'|trans }}</h2></div>
+<div class="sy-checks">
+{% for check in checks %}
+{% set tone = {critical: 'bad', warning: 'warning', info: 'info'}[check.status] ?? '' %}
+<div class="sy-check-row {{ tone }}"><span class="sy-dot {{ tone ?: 'ok' }}"></span><span class="n">{{ ('health.' ~ check.label ~ '.label')|trans }}</span><span>{{ check.detail|trans(check.parameters) }}</span><span class="t"></span></div>
+{% endfor %}
+</div>
+</section>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,40 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% block title %}{{ 'problems.title'|trans }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <span class="here">{{ 'problems.crumb'|trans }}</span>{% endblock %}
+{% block search_placeholder %}{{ 'problems.search'|trans }}{% endblock %}
+{% block body %}
+{% set open = rows|filter(r => r.open)|length %}
+<div class="sy-head">
+<div><h1>{{ 'problems.title'|trans }}</h1><div class="sub">{{ 'problems.sub'|trans({'%open%': open, '%resolved%': rows|length - open}) }}</div></div>
+</div>
+
+<form class="sy-filters" method="get" action="{{ path('signalbox_problems') }}">
+<label class="sy-flt{{ filters.partner ? ' on' : '' }}">{{ 'filter.partner'|trans }} <select name="partner" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for name in partners %}<option{{ filters.partner == name ? ' selected' : '' }}>{{ name }}</option>{% endfor %}</select></label>
+<label class="sy-flt{{ filters.category ? ' on' : '' }}">{{ 'filter.category'|trans }} <select name="category" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for c in categories %}<option value="{{ c.value }}"{{ filters.category == c.value ? ' selected' : '' }}>{{ ('category.' ~ c.value)|trans|lower }}</option>{% endfor %}</select></label>
+<label class="sy-flt{{ filters.state ? ' on' : '' }}">{{ 'filter.state'|trans }} <select name="state" data-autosubmit><option value="">{{ 'problems.state.recent'|trans }}</option><option value="open"{{ filters.state == 'open' ? ' selected' : '' }}>{{ 'problems.state.open'|trans }}</option><option value="resolved"{{ filters.state == 'resolved' ? ' selected' : '' }}>{{ 'problems.state.resolved'|trans }}</option></select></label>
+<noscript><button class="sy-btn sm" type="submit">{{ 'filter.apply'|trans }}</button></noscript>
+</form>
+
+<section class="sy-panel">
+<div class="sy-table-wrap">
+<div class="sy-table" role="table" style="--cols: 110px minmax(300px, 2.2fr) 170px 110px 150px minmax(200px, 1.2fr); --min: 1080px">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'problems.col.state'|trans }}</span><span role="columnheader">{{ 'problems.col.problem'|trans }}</span><span role="columnheader">{{ 'problems.col.category'|trans }}</span><span role="columnheader" class="r">{{ 'problems.col.occurrences'|trans }}</span><span role="columnheader">{{ 'problems.col.last'|trans }}</span><span role="columnheader">{{ 'problems.col.caller'|trans }}</span></div>
+{% for row in rows %}
+<a class="sy-tr{{ row.open ? (row.category in ['auth', 'partner_failure'] ? ' bad' : '') : ' dim' }}" role="row" href="{{ path('signalbox_problem', {id: row.id}) }}" data-search-text="{{ row.partner }} {{ row.endpoint }} {{ row.code }} {{ row.message }}">
+<span role="cell"><span class="sy-cell-label">{{ 'problems.col.state'|trans }}</span><span class="sy-badge {{ row.open ? 'bad' : 'off' }}">{{ (row.open ? 'problems.state.open_one' : 'problems.state.resolved_one')|trans|upper }}</span></span>
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'problems.col.problem'|trans }}</span><span class="strong">{{ row.partner }} · {{ row.status ?? 'problems.no_answer'|trans }}{% if row.code %} {{ row.code }}{% endif %} · {{ row.method }} {{ row.endpoint }}</span><span class="sb-quote">{{ row.message ? '« ' ~ row.message|sy_truncate(110) ~ ' »' : '—' }}</span></span>
+<span role="cell"><span class="sy-cell-label">{{ 'problems.col.category'|trans }}</span>{{ sb.category(row.category) }}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'problems.col.occurrences'|trans }}</span>{{ row.occurrences|sy_number }}</span>
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'problems.col.last'|trans }}</span><span>{{ sb.ago(row.last_seen) }}</span><small>{{ row.open ? 'problems.since'|trans({'%time%': row.first_seen|date('H:i')}) : 'problems.resolved_at'|trans({'%time%': row.resolved_at|date('m-d H:i')}) }}</small></span>
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'problems.col.caller'|trans }}</span>{% if row.top_cause %}<span>{{ sb.cause(row.top_cause, true) }}</span>{% if row.causes > 1 %}<small>{{ 'problems.more_causes'|trans({'%count%': row.causes - 1}) }}</small>{% endif %}{% else %}<span class="sy-mu">{{ 'cause.none'|trans }}</span>{% endif %}</span>
+</a>
+{% else %}
+<div class="sy-empty">{{ 'problems.empty'|trans }}</div>
+{% endfor %}
+</div>
+</div>
+<div class="sy-facts"><span>{{ 'problems.facts.grouping'|trans }}</span></div>
+</section>
+{% endblock %}

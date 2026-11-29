@@ -1,0 +1,294 @@
+nav:
+  partners: Partenaires
+  problems: Problèmes
+  sends: Envois
+  health: Santé
+
+search:
+  placeholder: Filtrer la page
+
+ago:
+  now: à l'instant
+  minutes: '{1} il y a 1 min|]1,Inf[ il y a %count% min'
+  hours: '{1} il y a 1 h|]1,Inf[ il y a %count% h'
+  days: '{1} hier|]1,Inf[ il y a %count% jours'
+
+category:
+  network: Réseau
+  auth: Authentification
+  quota: Quota
+  partner_failure: Panne partenaire
+  rejected: Refusé
+  unexpected_response: Réponse inattendue
+
+cause:
+  none: sans cause
+  token: renouvellement du jeton
+
+confirm:
+  cancel: Annuler
+
+auth:
+  type:
+    none: sans identifiants
+    api_key: clé d'API
+    bearer: jeton fixe
+    basic: basic
+    client_credentials: client credentials
+    provider: fournisseur de jeton
+  state:
+    ok: ok
+    renewal_failed: renouvellement en échec
+    refused: refusé
+    expiring: expire bientôt
+    expired: expiré
+    unknown: inconnu
+  detail:
+    ok: identifiants acceptés
+    token: jeton valable jusqu'à %expires%
+    renewal_failed: le jeton actuel tient jusqu'à %until%
+    refused: refusé par le partenaire, même avec un nouveau jeton
+    no_token: aucun jeton n'a pu être obtenu
+    expiring: valable jusqu'au %date%
+    expired: expiré le %date%
+    unknown: aucun appel pour l'instant
+  notice:
+    renewal_failed: 'Le renouvellement du jeton a échoué %at% : le jeton actuel tient jusqu''à %until% ; Signalbox retentera au prochain appel, un seul worker à la fois.'
+    refused: 'Le partenaire refuse les identifiants.'
+    expired: 'Les identifiants ont expiré le %date%.'
+    expiring: 'Les identifiants expirent le %date%.'
+
+filter:
+  partner: partenaire
+  category: catégorie
+  state: état
+  result: résultat
+  period: période
+  cause: cause
+  tag: étiquette
+  tag_placeholder: commande 10482, un client…
+  all: tous
+  apply: Appliquer
+  clear: Retirer
+  periods:
+    1h: 1 h
+    24h: 24 h
+    7d: 7 jours
+
+partners:
+  title: Partenaires
+  crumb: partenaires
+  search: Filtrer par nom ou adresse
+  sub: '{0} Aucun partenaire configuré|{1} 1 partenaire · %attention% à regarder|]1,Inf[ %count% partenaires · %attention% à regarder'
+  figures:
+    calls: Appels · 1 h
+    failures: Échecs · 1 h
+    problems: Problèmes ouverts
+    renewals: Jetons renouvelés · 24 h
+    renewal_failures: '{1} 1 échec|]1,Inf[ %count% échecs'
+  col:
+    partner: Partenaire · le pire d'abord
+    auth: Authentification
+    calls: Appels · 1 h
+    failures: Échecs
+    problems: Problèmes
+    last_failure: Dernier échec
+  never: aucun
+  empty: Aucun partenaire n'est configuré sous signalbox.partners.
+  facts:
+    window: Chiffres sur la dernière heure
+    retries: 'Signalbox ne relance jamais : l''appelant ou Fluxx décide'
+
+partner:
+  test: Tester la connexion
+  renew: Renouveler le jeton
+  test_confirm:
+    title: Tester la connexion ?
+    text: Un nouveau jeton est demandé au partenaire.
+    text_path: 'Un nouveau jeton est demandé, puis GET %path% est appelé.'
+  renew_confirm:
+    title: Renouveler le jeton maintenant ?
+    text: Le jeton actuel est jeté et un nouveau est demandé. Les partenaires qui révoquent le précédent le refuseront dès maintenant.
+  done:
+    tested: La connexion fonctionne.
+    renewed: Un nouveau jeton a été obtenu.
+  failed: Échec.
+  traffic: Trafic
+  traffic_window: 60 dernières minutes
+  traffic_aria: appels par minute sur 60 minutes, échecs par catégorie
+  legend:
+    ok: réussis
+  now: maintenant
+  open_problems: Problèmes ouverts
+  all_problems: tous les problèmes
+  no_problem: Aucun problème ouvert.
+  recent: Derniers envois
+  log: journal du partenaire
+  no_send: Rien n'a encore été envoyé.
+  credentials: Identifiants
+  settings: Configuration
+  no_secrets: sans les secrets
+  bodies:
+    none: non conservés
+    failures: conservés pour les échecs, 16 Ko max
+    all: conservés, 16 Ko max
+  kv:
+    name: nom
+    type: type
+    obtained: obtenu
+    expires: expire
+    last_attempt: dernier essai
+    renew_before: renouveler avant
+    valid_until: valable jusqu'au
+    address: adresse
+    timeout: délai
+    default: celui d'HttpClient
+    message: message d'erreur
+    usual_places: trouvé aux endroits habituels
+    bodies: contenus
+    request_id: id de requête
+    retries: relances
+    no_retries: 'aucune : l''appelant ou Fluxx décide'
+    no_token: aucun jeton en cache
+
+problems:
+  title: Problèmes
+  crumb: problèmes
+  search: Filtrer par message, code ou adresse
+  sub: Les envois qui échouent de la même façon, regroupés · %open% ouverts · %resolved% résolus
+  state:
+    recent: ouverts, et résolus sur 24 h
+    open: ouverts
+    resolved: résolus
+    open_one: ouvert
+    resolved_one: résolu
+  col:
+    state: État
+    problem: Problème · message du partenaire
+    category: Catégorie
+    occurrences: Occurrences
+    last: Dernière
+    caller: Ce qui a appelé
+  no_answer: sans réponse
+  since: depuis %time%
+  resolved_at: résolu %time%
+  more_causes: '{1} et 1 autre|]1,Inf[ et %count% autres'
+  empty: Aucun problème.
+  facts:
+    grouping: 'Un problème = même partenaire, catégorie, statut, code et adresse (les identifiants sont remplacés par {id}) ; résolu après 30 min sans échec'
+
+problem:
+  title: 'Problème %partner%'
+  heading:
+    network: '%partner% est injoignable'
+    auth: '%partner% refuse les identifiants'
+    quota: '%partner% limite les appels'
+    partner_failure: '%partner% est en panne'
+    rejected: '%partner% refuse ce qui est envoyé'
+    unexpected_response: '%partner% répond de façon inattendue'
+  open_since: ouvert depuis %time%
+  resolved: résolu %resolved%
+  advice:
+    network: 'Le partenaire est injoignable : vérifiez son adresse et son état. Fluxx relance ces étapes.'
+    auth: 'Le partenaire refuse les identifiants, même avec un nouveau jeton : vérifiez-les avec lui.'
+    quota: 'Le partenaire limite les appels : étalez-les, ou demandez-lui davantage.'
+    partner_failure: 'Le partenaire est en panne de son côté. Fluxx relance ces étapes ; rien à changer dans l''appli.'
+    rejected: 'Le partenaire refuse le contenu envoyé : relancer ne changera rien. Fluxx ne relance pas ces étapes ; corrigez la donnée, puis relancez l''exécution.'
+    unexpected_response: 'Le partenaire a répondu, mais l''appli n''a pas pu utiliser la réponse.'
+  callers: Ce qui a appelé
+  resolves: Se résout à
+  resolved_on: Résolu à
+  partner_says: Ce que dit le partenaire
+  last_occurrence: dernière occurrence
+  message: message
+  code: code
+  status: statut
+  endpoint: adresse
+  no_body: Le contenu de la réponse n'est pas conservé pour ce partenaire (log.bodies) ; le message et le code ont été extraits au passage.
+  per_quarter: par quart d'heure, 3 h
+  recent: Dernières occurrences
+  in_log: dans le journal
+  no_cause: Aucune cause connue.
+  times: '{1} une fois|]1,Inf[ %count% fois'
+  signature: Signature du problème
+  business: échec métier
+
+sends:
+  title: Envois
+  crumb: envois
+  search: Filtrer par adresse, code ou id de requête
+  sub: '{0} Rien ne correspond|{1} Le dernier envoi|]1,Inf[ Les %count% derniers envois'
+  result:
+    failed: échecs
+    succeeded: réussis
+    replayed: rejoués après 401
+  col:
+    time: Heure
+    request: Requête
+    status: Statut
+    duration: Durée
+    attempts: Essais
+    cause: Cause
+  renewed: jeton renouvelé
+  empty: Aucun envoi ne correspond.
+  facts:
+    attempts: '<b>Essais 2</b> = la requête a été rejouée une fois après un 401, avec un nouveau jeton'
+    retries: Aucune autre relance
+
+send:
+  request_id: id de requête
+  replayed: rejoué après 401
+  copy_id: Copier l'id
+  copied: Copié
+  duration: Durée totale
+  one_replay: 1 rejeu après 401
+  problem: Problème
+  problem_link: '{1} 1 occurrence|]1,Inf[ %count% occurrences'
+  story: Déroulé
+  unseen: ce que l'appelant n'a pas vu
+  step:
+    first: Essai 1 · 401
+    dropped: le jeton en cache est jeté
+    renewal: Renouvellement du jeton
+    lock: un seul worker renouvelle ; les autres attendent son jeton
+    second: Essai 2 · %status%
+    same: même requête, nouveau jeton
+    answer: Réponse · %status%
+    no_answer: Pas de réponse
+  request: Requête
+  secrets: Les identifiants, cookies et paramètres secrets ne sont jamais conservés
+  body: Contenu de la réponse
+  no_body:
+    none: Non conservé pour ce partenaire (log.bodies).
+    failures: Conservé seulement pour les échecs.
+    all: Vide.
+  same_cause: tous les envois de cette cause
+  no_cause: Rien de connu ne l'a provoqué.
+  tags: Étiquettes
+  partner: Partenaire
+
+health:
+  crumb: santé
+  sub: '%count% contrôles · %problems% à regarder'
+  none: Rien à contrôler.
+  status:
+    ok: ok
+    info: info
+    warning: attention
+    critical: critique
+  credentials:
+    label: identifiants
+    ok: Acceptés
+    refused: Refusés par le partenaire dans les 15 dernières minutes
+    renewal_failed: 'Le renouvellement du jeton échoue : %error%'
+    expiring: 'Expirent le %date%, dans %days% jours'
+    expired: Expirés le %date%
+  failures:
+    label: taux d'échec
+    few: Trop peu d'appels sur 15 minutes pour juger (%calls%)
+    ok: '%rate% % sur 15 minutes'
+    high: '%rate% % sur 15 minutes (%failed% sur %calls% appels)'
+  token_cache:
+    label: cache des jetons
+    shared: Partagé entre les workers
+    local: 'Local à la machine (%class%) : chaque serveur demande ses propres jetons ; utilisez un pool partagé, ou indiquez signalbox.token_cache_shared: true'

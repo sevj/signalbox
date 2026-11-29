@@ -22,6 +22,14 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Signalbox\Http\.*
+    - name: Health
+      collectors:
+        - type: classLike
+          value: ^Signalbox.Health.*
+    - name: Dashboard
+      collectors:
+        - type: classLike
+          value: ^Signalbox.Dashboard.*
     - name: Context
       collectors:
         - type: classLike
@@ -31,10 +39,12 @@ deptrac:
         - type: classLike
           value: ^Signalbox\Command\.*
   ruleset:
-    Bundle: [Auth, Context, Error, Log, Http, Command]
+    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard]
     Auth: ~
     Error: ~
     Log: [Error]
     Http: [Auth, Context, Error, Log]
     Context: ~
+    Health: [Http, Log]
+    Dashboard: [Auth, Error, Health, Http, Log]
     Command: [Log]

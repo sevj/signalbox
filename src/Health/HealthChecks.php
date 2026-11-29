@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Health;
+
+use Doctrine\DBAL\Connection;
+use Psr\Cache\CacheItemPoolInterface;
+use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\Problems;
+use Signalbox\Log\SendTable;
+
+/**
+ * Signalbox's health (design section 10): per partner, its credentials and its failure rate; then the
+ * token cache.
+ *
+ * @internal
+ */
+final readonly class HealthChecks
+{
+    private const int MIN_CALLS = 10;
+
+    public function __construct(
+        private Connection $connection,
+        private PartnerRegistry $partners,
+        private ?bool $sharedTokenCache = null,
+        private ?CacheItemPoolInterface $tokenCache = null,
+        private float $warningRate = 0.05,
+        private float $criticalRate = 0.2,
+    ) {
+    }
+
+    /**
+     * @return list<HealthCheck>
+     */
+    public function all(): array
+    {
+        $now = new \DateTimeImmutable();
+        $checks = [];
+        foreach ($this->partners->names() as $name) {
+            $checks[] = $this->credentials($name, $now);
+            $checks[] = $this->failures($name, $now);
+        }
+        $checks[] = $this->tokenCache();
+
+        return $checks;
+    }
+
+    private function credentials(string $partner, \DateTimeImmutable $now): HealthCheck
+    {
+        $id = 'credentials.'.$partner;
+        $settings = $this->partners->settings($partner);
+        $since = Problems::time($now->modify('-15 minutes'));
+
+        $refused = $this->connection->fetchOne(
+            'SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
+            [$partner, $since],
+        );
+        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NULL', [$partner]);
+        if (\is_string($refused) && (!\is_string($success) || $success < $refused)) {
+            return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.refused', [], $partner);
+        }
+
+        $tokens = \in_array($settings['auth_type'], ['client_credentials', 'provider'], true) ? $this->partners->tokens($partner) : null;
+        $state = $tokens?->state();
+        if (null !== $tokens && null !== $state && !$state['ok']) {
+            $token = $tokens->peek();
+            $usable = null !== $token && (null === $token->expiresAt || $token->expiresAt > $now);
+
+            return new HealthCheck($id, 'credentials', $usable ? HealthCheck::WARNING : HealthCheck::CRITICAL, 'health.credentials.renewal_failed', ['%error%' => mb_substr((string) $state['error'], 0, 200)], $partner);
+        }
+
+        if (null !== $settings['expires_at']) {
+            $expires = new \DateTimeImmutable($settings['expires_at']);
+            $days = (int) floor(($expires->getTimestamp() - $now->getTimestamp()) / 86400);
+            if ($days < 0) {
+                return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.expired', ['%date%' => $expires->format('Y-m-d')], $partner);
+            }
+            if ($days < 30) {
+                return new HealthCheck($id, 'credentials', $days < 7 ? HealthCheck::CRITICAL : HealthCheck::WARNING, 'health.credentials.expiring', ['%date%' => $expires->format('Y-m-d'), '%days%' => $days], $partner);
+            }
+        }
+
+        return new HealthCheck($id, 'credentials', HealthCheck::OK, 'health.credentials.ok', [], $partner);
+    }
+
+    private function failures(string $partner, \DateTimeImmutable $now): HealthCheck
+    {
+        $counts = $this->connection->fetchAssociative(
+            'SELECT COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?',
+            [$partner, Problems::time($now->modify('-15 minutes'))],
+        ) ?: [];
+        $calls = is_numeric($counts['calls'] ?? null) ? (int) $counts['calls'] : 0;
+        $failed = is_numeric($counts['failed'] ?? null) ? (int) $counts['failed'] : 0;
+        $id = 'failures.'.$partner;
+
+        if ($calls < self::MIN_CALLS) {
+            return new HealthCheck($id, 'failures', HealthCheck::OK, 'health.failures.few', ['%calls%' => $calls], $partner);
+        }
+
+        $rate = $failed / $calls;
+        $parameters = ['%rate%' => (string) round($rate * 100, 1), '%failed%' => $failed, '%calls%' => $calls];
+
+        return match (true) {
+            $rate >= $this->criticalRate => new HealthCheck($id, 'failures', HealthCheck::CRITICAL, 'health.failures.high', $parameters, $partner),
+            $rate >= $this->warningRate => new HealthCheck($id, 'failures', HealthCheck::WARNING, 'health.failures.high', $parameters, $partner),
+            default => new HealthCheck($id, 'failures', HealthCheck::OK, 'health.failures.ok', $parameters, $partner),
+        };
+    }
+
+    private function tokenCache(): HealthCheck
+    {
+        $local = null !== $this->sharedTokenCache
+            ? !$this->sharedTokenCache
+            : null !== $this->tokenCache && 1 === preg_match('/(Filesystem|PhpFiles|Apcu|Array)Adapter$/', $this->tokenCache::class);
+
+        return $local
+            ? new HealthCheck('token_cache', 'token_cache', HealthCheck::WARNING, 'health.token_cache.local', ['%class%' => null !== $this->tokenCache ? $this->tokenCache::class : '?'])
+            : new HealthCheck('token_cache', 'token_cache', HealthCheck::OK, 'health.token_cache.shared');
+    }
+}

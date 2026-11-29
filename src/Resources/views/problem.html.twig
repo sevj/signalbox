@@ -1,0 +1,72 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% set p = problem %}
+{% block title %}{{ 'problem.title'|trans({'%partner%': p.partner}) }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <a href="{{ path('signalbox_problems') }}">{{ 'problems.crumb'|trans }}</a> <span class="slash">/</span> <span class="here">{{ p.id|slice(-8) }}</span>{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ ('problem.heading.' ~ p.category)|trans({'%partner%': p.partner}) }}</h1><div class="sub">{{ p.status ?? 'problems.no_answer'|trans }}{% if p.code %} {{ p.code }}{% endif %} · {{ p.method }} {{ p.endpoint }} · {{ (p.open ? 'problem.open_since' : 'problem.resolved')|trans({'%time%': p.first_seen|date('Y-m-d H:i'), '%resolved%': p.resolved_at ? p.resolved_at|date('Y-m-d H:i') : ''}) }}</div></div>
+<div class="sy-actions">{{ sb.category(p.category) }}<span class="sy-badge {{ p.open ? 'bad' : 'off' }}">{{ (p.open ? 'problems.state.open_one' : 'problems.state.resolved_one')|trans|upper }}</span></div>
+</div>
+
+<div class="sy-notice"><span class="sy-dot {{ p.category == 'rejected' ? 'info' : 'warning' }}"></span><span><b>{{ ('problem.advice.' ~ p.category)|trans }}</b></span></div>
+
+<div class="sy-stats">
+<div class="sy-stat"><div class="sy-th">{{ 'problems.col.occurrences'|trans }}</div><div class="v">{{ p.occurrences|sy_number }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'problems.col.last'|trans }}</div><div class="v">{{ p.last_seen|date('H:i') }} <small>{{ sb.ago(p.last_seen) }}</small></div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'problem.callers'|trans }}</div><div class="v">{{ p.causes|length }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ p.open ? 'problem.resolves'|trans : 'problem.resolved_on'|trans }}</div><div class="v">{{ p.open ? p.resolves_at|date('H:i') : p.resolved_at|date('H:i') }}</div></div>
+</div>
+
+<div class="sb-cols">
+<div>
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'problem.partner_says'|trans }} <small>{{ 'problem.last_occurrence'|trans }}</small></h2></div>
+<pre class="sy-code">{{ 'problem.message'|trans }}  {{ p.message ?? '—' }}
+{{ 'problem.code'|trans }}     {{ p.code ?? '—' }}</pre>
+{% if p.recent is not empty and p.recent[0].body is null %}<div class="sy-facts"><span>{{ 'problem.no_body'|trans }}</span></div>{% endif %}
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'problems.col.occurrences'|trans }} <small>{{ 'problem.per_quarter'|trans }}</small></h2></div>
+<div class="sy-chart">
+{% set peak = max(p.buckets|merge([1])) %}
+<svg class="sb-occurrences" viewBox="0 0 600 90" preserveAspectRatio="none" role="img" aria-label="{{ 'problem.per_quarter'|trans }}">{% for v in p.buckets %}{% set h = v / peak * 88 %}<rect x="{{ loop.index0 * 50 }}" y="{{ 90 - h }}" width="42" height="{{ h }}"></rect>{% endfor %}</svg>
+<div class="sb-axis"><span>−3 h</span><span>−2 h</span><span>−1 h</span><span>{{ 'partner.now'|trans }}</span></div>
+</div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'problem.recent'|trans }}</h2><a class="sy-m" style="font-size: 12px" href="{{ path('signalbox_sends', {partner: p.partner, result: 'failed'}) }}">{{ 'problem.in_log'|trans }} →</a></div>
+<div class="sy-table" role="table" style="--cols: 100px minmax(240px, 2fr) minmax(200px, 1.4fr) 90px">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'problem.message'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span></div>
+{% for send in p.recent %}
+<a class="sy-tr" role="row" href="{{ path('signalbox_send', {id: send.id}) }}"><span role="cell">{{ sb.clock(send.sent_at) }}</span><span role="cell">{{ send.message|sy_truncate(90) }}</span><span role="cell">{{ sb.cause(send.cause, true) }}</span><span role="cell" class="r">{{ sb.duration(send.duration_ms) }}</span></a>
+{% endfor %}
+</div>
+</section>
+</div>
+
+<div>
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'problem.callers'|trans }}</h2></div>
+{% if p.causes is empty %}<div class="sy-empty">{{ 'problem.no_cause'|trans }}</div>{% else %}
+<div class="sy-feed">
+{% for c in p.causes %}<div class="sy-feed-row"><time>{{ c.last|date('H:i') }}</time><span class="sy-dot bad"></span><span>{{ sb.cause(c.cause) }} <span class="sy-mu">· {{ 'problem.times'|trans({'%count%': c.count}) }}</span></span></div>{% endfor %}
+</div>{% endif %}
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'problem.signature'|trans }}</h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'filter.partner'|trans }}</dt><dd><a href="{{ path('signalbox_partner', {name: p.partner}) }}">{{ p.partner }}</a></dd>
+<dt>{{ 'filter.category'|trans }}</dt><dd>{{ ('category.' ~ p.category)|trans|lower }}{% if p.category == 'rejected' %} · {{ 'problem.business'|trans }}{% endif %}</dd>
+<dt>{{ 'problem.status'|trans }}</dt><dd>{{ p.status ?? '—' }}</dd>
+<dt>{{ 'problem.code'|trans }}</dt><dd>{{ p.code ?? '—' }}</dd>
+<dt>{{ 'problem.endpoint'|trans }}</dt><dd>{{ p.method }} {{ p.endpoint }}</dd>
+</dl></div>
+</section>
+</div>
+</div>
+{% endblock %}

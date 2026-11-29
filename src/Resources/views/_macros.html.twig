@@ -1,0 +1,50 @@
+{% macro category(category) %}{% apply spaceless %}
+{% if category %}{% set tones = {network: 'warning', auth: 'bad', quota: 'warning', partner_failure: 'bad', rejected: 'info', unexpected_response: 'waiting'} %}
+<span class="sy-badge {{ tones[category] ?? 'neutral' }}">{{ ('category.' ~ category)|trans({}, 'signalbox')|upper }}</span>{% endif %}
+{% endapply %}{% endmacro %}
+
+{% macro status(send) %}{% apply spaceless %}
+{% if send.status is null %}<span class="sy-badge warning">—</span>
+{% elseif send.attempts > 1 and send.category is null %}<span class="sy-badge ok">401 → {{ send.status }}</span>
+{% else %}{% set tone = send.category is null ? 'ok' : (send.category == 'rejected' ? 'info' : (send.status >= 500 or send.category == 'auth' ? 'bad' : 'warning')) %}<span class="sy-badge {{ tone }}">{{ send.status }}</span>{% endif %}
+{% endapply %}{% endmacro %}
+
+{% macro cause(cause, plain = false) %}{% apply spaceless %}
+{% set c = signalbox_cause(cause) %}
+{% if c is null %}<span class="sy-mu">{{ 'cause.none'|trans({}, 'signalbox') }}</span>
+{% elseif c.token %}<span class="sy-mu">{{ 'cause.token'|trans({}, 'signalbox') }}</span>
+{% else %}<span class="sb-cause">{% if c.product %}{{ sy_product(c.product, 14) }}<span class="sy-mu">·</span>{% endif %}{% if c.url and not plain %}<a href="{{ c.url }}">{{ c.label }}</a>{% else %}<span>{{ c.label }}</span>{% endif %}</span>{% endif %}
+{% endapply %}{% endmacro %}
+
+{% macro ago(time) %}{% apply spaceless %}
+{% set a = sy_ago((time|date('U')) * 1000) %}
+<time datetime="{{ time|date('c') }}" title="{{ time|date('Y-m-d H:i:s') }}">{{ ('ago.' ~ a.unit)|trans({'%count%': a.count}, 'signalbox') }}</time>
+{% endapply %}{% endmacro %}
+
+{% macro clock(time) %}{% apply spaceless %}
+<time datetime="{{ time|date('c') }}" title="{{ time|date('Y-m-d H:i:s') }}">{{ time|date('Y-m-d') == 'now'|date('Y-m-d') ? time|date('H:i:s') : time|date('m-d H:i') }}</time>
+{% endapply %}{% endmacro %}
+
+{% macro duration(ms) %}{% apply spaceless %}
+{% if ms is null %}—{% elseif ms < 1000 %}{{ ms }} ms{% else %}{{ (ms / 1000)|number_format(1, ',', ' ') }} s{% endif %}
+{% endapply %}{% endmacro %}
+
+{% macro auth(auth) %}{% apply spaceless %}
+<span class="sy-badge {{ auth.tone }}">{{ ('auth.state.' ~ auth.state)|trans({}, 'signalbox')|upper }}</span>
+{% endapply %}{% endmacro %}
+
+{% macro request(send) %}{% apply spaceless %}
+<span class="sb-req"><b>{{ send.method }}</b> {{ send.path }}</span>
+{% endapply %}{% endmacro %}
+
+{% macro bars(values, width = 90, height = 22) %}{% apply spaceless %}
+{% set max = max(values|merge([1])) %}{% set step = width / values|length %}
+<svg class="sb-spark" width="{{ width }}" height="{{ height }}" viewBox="0 0 {{ width }} {{ height }}" aria-hidden="true">{% for v in values %}{% set h = v > 0 ? max(2, v / max * height) : 0 %}<rect x="{{ loop.index0 * step }}" y="{{ height - h }}" width="{{ max(1, step - 1) }}" height="{{ h }}"></rect>{% endfor %}</svg>
+{% endapply %}{% endmacro %}
+
+{% macro action(route, name, label, confirm, icon = null, primary = false) %}{% apply spaceless %}
+<form method="post" action="{{ path(route, {name: name}) }}" style="display: inline" data-confirm="{{ confirm.title }}" data-confirm-text="{{ confirm.text }}" data-confirm-what="{{ name }}" data-confirm-cancel="{{ 'confirm.cancel'|trans({}, 'signalbox') }}">
+<input type="hidden" name="_token" value="{{ sy_token(route, name) }}">
+<button class="sy-btn{{ primary ? ' pri' : '' }}" type="submit">{% if icon %}{{ sy_icon(icon, '14') }}{% endif %}{{ label }}</button>
+</form>
+{% endapply %}{% endmacro %}

@@ -1,0 +1,382 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Dashboard;
+
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Query\QueryBuilder;
+use Signalbox\Error\Category;
+use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\Problems;
+use Signalbox\Log\ProblemTable;
+use Signalbox\Log\SendTable;
+
+/**
+ * What the screens show, read from the send log and the problems.
+ *
+ * @internal
+ */
+final readonly class Board
+{
+    private const int PAGE = 100;
+
+    public function __construct(
+        private Connection $connection,
+        private PartnerRegistry $partners,
+        private int $resolveAfter = 1800,
+    ) {
+    }
+
+    /**
+     * One row per configured partner, the worst first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function partners(\DateTimeImmutable $now): array
+    {
+        $rows = array_map(fn (string $name): array => $this->partnerRow($name, $now), $this->partners->names());
+        usort($rows, static fn (array $a, array $b): int => [$b['rank'], $b['failures'], $a['name']] <=> [$a['rank'], $a['failures'], $b['name']]);
+
+        return $rows;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $partners
+     *
+     * @return array{calls: int, failures: int, rate: float|null, problems: int, renewals: int, renewal_failures: int}
+     */
+    public function figures(array $partners, \DateTimeImmutable $now): array
+    {
+        $calls = array_sum(array_column($partners, 'calls'));
+        $failures = array_sum(array_column($partners, 'failures'));
+        $renewals = $this->connection->fetchAssociative(
+            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME." WHERE cause LIKE 'signalbox:token:%' AND sent_at >= ?",
+            [Problems::time($now->modify('-24 hours'))],
+        ) ?: [];
+
+        return [
+            'calls' => (int) $calls,
+            'failures' => (int) $failures,
+            'rate' => $calls > 0 ? $failures / $calls : null,
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE open_key IS NOT NULL')),
+            'renewals' => $this->int($renewals['n'] ?? 0),
+            'renewal_failures' => $this->int($renewals['failed'] ?? 0),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function partner(string $name, \DateTimeImmutable $now): array
+    {
+        $row = $this->partnerRow($name, $now);
+        $since = $now->modify('-60 minutes');
+
+        $minutes = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT sent_at, category FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?',
+            [$name, Problems::time($since)],
+        ) as $send) {
+            $minute = (int) floor(($this->time($send['sent_at'])->getTimestamp() - $since->getTimestamp()) / 60);
+            $minute = max(0, min(59, $minute));
+            $key = \is_string($send['category']) ? $send['category'] : 'ok';
+            $minutes[$minute][$key] = ($minutes[$minute][$key] ?? 0) + 1;
+        }
+
+        $row['minutes'] = $minutes;
+        $row['settings'] = $this->partners->settings($name);
+        $row['problems_open'] = $this->problems(['partner' => $name, 'state' => 'open'], $now);
+        $row['recent'] = $this->sends(['partner' => $name], 8);
+
+        return $row;
+    }
+
+    /**
+     * @param array{partner?: string|null, category?: string|null, state?: string|null} $filters
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function problems(array $filters, \DateTimeImmutable $now): array
+    {
+        $query = $this->connection->createQueryBuilder()->select('*')->from(ProblemTable::NAME);
+        if (null !== ($filters['partner'] ?? null)) {
+            $query->andWhere('partner = :partner')->setParameter('partner', $filters['partner']);
+        }
+        if (null !== ($filters['category'] ?? null)) {
+            $query->andWhere('category = :category')->setParameter('category', $filters['category']);
+        }
+        match ($filters['state'] ?? null) {
+            'open' => $query->andWhere('open_key IS NOT NULL'),
+            'resolved' => $query->andWhere('open_key IS NULL'),
+            default => $query->andWhere('open_key IS NOT NULL OR last_seen >= :day')->setParameter('day', Problems::time($now->modify('-24 hours'))),
+        };
+        $query->addOrderBy('CASE WHEN open_key IS NULL THEN 1 ELSE 0 END')->addOrderBy('last_seen', 'DESC')->setMaxResults(self::PAGE);
+
+        return array_map(fn (array $problem): array => $this->problemRow($problem), $query->executeQuery()->fetchAllAssociative());
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function problem(string $id, \DateTimeImmutable $now): ?array
+    {
+        $problem = $this->connection->fetchAssociative('SELECT * FROM '.ProblemTable::NAME.' WHERE id = ?', [$id]);
+        if (false === $problem) {
+            return null;
+        }
+
+        $row = $this->problemRow($problem);
+        $since = $now->modify('-3 hours');
+        $buckets = array_fill(0, 12, 0);
+        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.SendTable::NAME.' WHERE problem_id = ? AND sent_at >= ?', [$id, Problems::time($since)]) as $at) {
+            $bucket = (int) floor(($this->time($at)->getTimestamp() - $since->getTimestamp()) / 900);
+            ++$buckets[max(0, min(11, $bucket))];
+        }
+
+        $row['buckets'] = $buckets;
+        $row['recent'] = $this->sends(['problem' => $id], 10);
+        $row['causes'] = array_map(fn (array $cause): array => ['cause' => $cause['cause'], 'count' => $this->int($cause['n']), 'last' => $this->time($cause['last'])], $this->connection->fetchAllAssociative(
+            'SELECT cause, COUNT(*) AS n, MAX(sent_at) AS last FROM '.SendTable::NAME.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY MAX(sent_at) DESC',
+            [$id],
+        ));
+        $row['resolves_at'] = null === $row['resolved_at'] ? $this->time($problem['last_seen'])->modify('+'.$this->resolveAfter.' seconds') : null;
+
+        return $row;
+    }
+
+    /**
+     * @param array{partner?: string|null, result?: string|null, category?: string|null, cause?: string|null, problem?: string|null, tag?: string|null, period?: string|null} $filters
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function sends(array $filters, int $limit = self::PAGE): array
+    {
+        $query = $this->connection->createQueryBuilder()->select('*')->from(SendTable::NAME);
+        $this->filterSends($query, $filters);
+        $query->orderBy('sent_at', 'DESC')->setMaxResults($limit);
+
+        return array_map(fn (array $send): array => $this->sendRow($send), $query->executeQuery()->fetchAllAssociative());
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function send(string $id): ?array
+    {
+        $send = $this->connection->fetchAssociative('SELECT * FROM '.SendTable::NAME.' WHERE id = ?', [$id]);
+        if (false === $send) {
+            return null;
+        }
+
+        $row = $this->sendRow($send);
+        $row['renewal'] = null;
+        if ($this->int($send['attempts']) > 1) {
+            // The token request the replay waited for: the same partner's, during this call.
+            $sentAt = $this->time($send['sent_at']);
+            $renewal = $this->connection->fetchAssociative(
+                'SELECT * FROM '.SendTable::NAME." WHERE partner = ? AND cause LIKE 'signalbox:token:%' AND sent_at <= ? AND sent_at >= ? ORDER BY sent_at DESC",
+                [$send['partner'], Problems::time($sentAt), Problems::time($sentAt->modify('-'.max(1, (int) ceil($this->int($send['duration_ms']) / 1000)).' seconds'))],
+            );
+            $row['renewal'] = false !== $renewal ? $this->sendRow($renewal) : null;
+        }
+        $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.ProblemTable::NAME.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
+
+        return $row;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function partnerRow(string $name, \DateTimeImmutable $now): array
+    {
+        $settings = $this->partners->settings($name);
+        $since = Problems::time($now->modify('-60 minutes'));
+
+        $durations = array_map($this->int(...), $this->connection->fetchFirstColumn('SELECT duration_ms FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ? ORDER BY duration_ms', [$name, $since]));
+        $failures = $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ? AND category IS NOT NULL', [$name, $since]));
+        $last = $this->connection->fetchAssociative('SELECT sent_at, category, status, error_code FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NOT NULL ORDER BY sent_at DESC', [$name]) ?: null;
+        $lastSuccess = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NULL', [$name]);
+        $sparkline = array_fill(0, 12, 0);
+        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?', [$name, $since]) as $at) {
+            ++$sparkline[max(0, min(11, (int) floor(($this->time($at)->getTimestamp() - $now->getTimestamp() + 3600) / 300)))];
+        }
+
+        $auth = $this->authState($name, $settings, $last, \is_string($lastSuccess) ? $lastSuccess : null, $now);
+        $calls = \count($durations);
+        $rate = $calls > 0 ? $failures / $calls : null;
+
+        return [
+            'name' => $name,
+            'host' => parse_url($settings['base_uri'], \PHP_URL_HOST) ?: $settings['base_uri'],
+            'auth_type' => $settings['auth_type'],
+            'auth' => $auth,
+            'calls' => $calls,
+            'failures' => $failures,
+            'rate' => $rate,
+            'p95' => $calls > 0 ? $durations[(int) min($calls - 1, ceil($calls * 0.95) - 1)] : null,
+            'sparkline' => $sparkline,
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+            'last_failure' => null !== $last ? ['at' => $this->time($last['sent_at']), 'category' => $last['category'], 'status' => $last['status'], 'code' => $last['error_code']] : null,
+            'rank' => match ($auth['tone']) {
+                'bad' => 3,
+                'warning' => 2,
+                default => 0,
+            } + (null !== $rate && $rate >= 0.05 ? 2 : 0),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed>      $settings
+     * @param array<string, mixed>|null $lastFailure
+     *
+     * @return array{state: string, tone: string, token: array{obtained: ?\DateTimeImmutable, expires: ?\DateTimeImmutable}|null, error: ?string, error_at: ?\DateTimeImmutable, expires_at: ?\DateTimeImmutable}
+     */
+    private function authState(string $name, array $settings, ?array $lastFailure, ?string $lastSuccess, \DateTimeImmutable $now): array
+    {
+        $state = ['state' => 'ok', 'tone' => 'ok', 'token' => null, 'error' => null, 'error_at' => null, 'expires_at' => null];
+
+        $refused = null !== $lastFailure && Category::Auth->value === $lastFailure['category'] && (null === $lastSuccess || $lastSuccess < $lastFailure['sent_at']);
+
+        $tokens = \in_array($settings['auth_type'], ['client_credentials', 'provider'], true) ? $this->partners->tokens($name) : null;
+        if (null !== $tokens) {
+            $token = $tokens->peek();
+            $renewal = $tokens->state();
+            $state['token'] = ['obtained' => null !== $renewal && $renewal['ok'] ? new \DateTimeImmutable($renewal['at']) : null, 'expires' => $token?->expiresAt];
+            if (null !== $renewal && !$renewal['ok']) {
+                $state['error'] = $renewal['error'];
+                $state['error_at'] = new \DateTimeImmutable($renewal['at']);
+                $usable = null !== $token && (null === $token->expiresAt || $token->expiresAt > $now);
+
+                return ['state' => $usable ? 'renewal_failed' : 'refused', 'tone' => $usable ? 'warning' : 'bad'] + $state;
+            }
+        }
+
+        if ($refused) {
+            return ['state' => 'refused', 'tone' => 'bad'] + $state;
+        }
+
+        if (\is_string($settings['expires_at'] ?? null)) {
+            $expires = new \DateTimeImmutable($settings['expires_at']);
+            $state['expires_at'] = $expires;
+            if ($expires <= $now) {
+                return ['state' => 'expired', 'tone' => 'bad'] + $state;
+            }
+            if ($expires <= $now->modify('+30 days')) {
+                return ['state' => 'expiring', 'tone' => 'warning'] + $state;
+            }
+        }
+
+        if (null === $lastSuccess && null === $lastFailure) {
+            return ['state' => 'unknown', 'tone' => 'neutral'] + $state;
+        }
+
+        return $state;
+    }
+
+    /**
+     * @param array<string, mixed> $problem
+     *
+     * @return array<string, mixed>
+     */
+    private function problemRow(array $problem): array
+    {
+        return [
+            'id' => $problem['id'],
+            'partner' => $problem['partner'],
+            'channel' => $problem['channel'],
+            'category' => $problem['category'],
+            'method' => $problem['method'],
+            'endpoint' => $problem['endpoint'],
+            'status' => null !== $problem['status'] ? $this->int($problem['status']) : null,
+            'code' => $problem['error_code'],
+            'message' => $problem['last_message'],
+            'occurrences' => $this->int($problem['occurrences']),
+            'first_seen' => $this->time($problem['first_seen']),
+            'last_seen' => $this->time($problem['last_seen']),
+            'resolved_at' => \is_string($problem['resolved_at']) ? $this->time($problem['resolved_at']) : null,
+            'open' => null !== $problem['open_key'],
+            'causes' => $this->int($this->connection->fetchOne('SELECT COUNT(DISTINCT cause) FROM '.SendTable::NAME.' WHERE problem_id = ?', [$problem['id']])),
+            'top_cause' => $this->connection->fetchOne('SELECT cause FROM '.SendTable::NAME.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY COUNT(*) DESC', [$problem['id']]) ?: null,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $send
+     *
+     * @return array<string, mixed>
+     */
+    private function sendRow(array $send): array
+    {
+        $tags = \is_string($send['tags']) ? json_decode($send['tags'], true) : null;
+
+        return [
+            'id' => $send['id'],
+            'partner' => $send['partner'],
+            'channel' => $send['channel'],
+            'method' => $send['method'],
+            'url' => $send['url'],
+            'path' => parse_url(\is_string($send['url']) ? $send['url'] : '', \PHP_URL_PATH) ?: '/',
+            'endpoint' => $send['endpoint'],
+            'status' => null !== $send['status'] ? $this->int($send['status']) : null,
+            'category' => $send['category'],
+            'code' => $send['error_code'],
+            'message' => $send['error_message'],
+            'duration_ms' => $this->int($send['duration_ms']),
+            'attempts' => $this->int($send['attempts']),
+            'request_id' => $send['request_id'],
+            'cause' => $send['cause'],
+            'tags' => \is_array($tags) ? $tags : [],
+            'body' => $send['body_excerpt'],
+            'sent_at' => $this->time($send['sent_at']),
+            'problem_id' => $send['problem_id'],
+        ];
+    }
+
+    /**
+     * @param array{partner?: string|null, result?: string|null, category?: string|null, cause?: string|null, problem?: string|null, tag?: string|null, period?: string|null} $filters
+     */
+    private function filterSends(QueryBuilder $query, array $filters): void
+    {
+        foreach (['partner' => 'partner', 'category' => 'category', 'problem' => 'problem_id'] as $filter => $column) {
+            if (null !== ($filters[$filter] ?? null) && '' !== $filters[$filter]) {
+                $query->andWhere($column.' = :'.$filter)->setParameter($filter, $filters[$filter]);
+            }
+        }
+
+        match ($filters['result'] ?? null) {
+            'failed' => $query->andWhere('category IS NOT NULL'),
+            'succeeded' => $query->andWhere('category IS NULL'),
+            'replayed' => $query->andWhere('attempts > 1'),
+            default => null,
+        };
+
+        if (null !== ($filters['cause'] ?? null) && '' !== $filters['cause']) {
+            if ('none' === $filters['cause']) {
+                $query->andWhere('cause IS NULL');
+            } else {
+                $query->andWhere('cause LIKE :cause')->setParameter('cause', str_replace(['%', '_'], ['\%', '\_'], $filters['cause']).(str_contains($filters['cause'], ':') ? '' : ':').'%');
+            }
+        }
+
+        if (null !== ($filters['tag'] ?? null) && '' !== $filters['tag']) {
+            $query->andWhere('tags LIKE :tag')->setParameter('tag', '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['tag']).'%');
+        }
+
+        $period = ['1h' => '-1 hour', '24h' => '-24 hours', '7d' => '-7 days'][$filters['period'] ?? ''] ?? null;
+        if (null !== $period) {
+            $query->andWhere('sent_at >= :since')->setParameter('since', Problems::time(new \DateTimeImmutable($period)));
+        }
+    }
+
+    private function time(mixed $value): \DateTimeImmutable
+    {
+        return \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', \is_string($value) ? $value : '', new \DateTimeZone('UTC'))
+            ?: new \DateTimeImmutable('@0');
+    }
+
+    private function int(mixed $value): int
+    {
+        return is_numeric($value) ? (int) $value : 0;
+    }
+}

@@ -8,29 +8,51 @@ use Signalbox\Command\MaintainCommand;
 use Signalbox\Command\SetupCommand;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
+use Signalbox\Dashboard\Access;
+use Signalbox\Dashboard\AccessVoter;
+use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\CauseExtension;
+use Signalbox\Dashboard\DashboardController;
+use Signalbox\Dashboard\Suite\SignalboxHealth;
+use Signalbox\Dashboard\Suite\SignalboxNavigation;
+use Signalbox\Dashboard\Suite\SignalboxProduct;
+use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
+use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\FlushSendLog;
 use Signalbox\Log\Maintenance;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
+use Switchyard\Kit\Product\ProductInterface;
+use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
+use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
+use function Symfony\Component\DependencyInjection\Loader\Configurator\service_locator;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
+    private const string DASHBOARD = 'signalbox.dashboard';
+    private const string SECURITY = 'signalbox.security';
+
     protected string $extensionAlias = 'signalbox';
+
+    public function getPath(): string
+    {
+        return \dirname(__DIR__);
+    }
 
     public function configure(DefinitionConfigurator $definition): void
     {
@@ -50,6 +72,10 @@ final class SignalboxBundle extends AbstractBundle
                     ->info('Lock factory that makes one process at a time renew a partner\'s token.')
                     ->defaultValue('lock.factory')
                     ->cannotBeEmpty()
+                ->end()
+                ->booleanNode('token_cache_shared')
+                    ->info('Whether the token cache is shared by every server; null guesses from the pool\'s class.')
+                    ->defaultNull()
                 ->end()
                 ->arrayNode('problems')
                     ->addDefaultsIfNotSet()
@@ -76,6 +102,7 @@ final class SignalboxBundle extends AbstractBundle
                             ->floatNode('timeout')->defaultNull()->end()
                             ->arrayNode('headers')->useAttributeAsKey('name')->scalarPrototype()->end()->end()
                             ->scalarNode('request_id_header')->defaultValue('X-Request-Id')->end()
+                            ->scalarNode('health_path')->defaultNull()->info('A path "Test the connection" calls with GET, after renewing the token.')->end()
                             ->arrayNode('auth')
                                 ->addDefaultsIfNotSet()
                                 ->children()
@@ -125,7 +152,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, problems: array{resolve_after: int}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -153,6 +180,8 @@ final class SignalboxBundle extends AbstractBundle
             service(CurrentCause::class),
         ]);
 
+        $clients = [];
+        $settings = [];
         foreach ($config['partners'] as $name => $partner) {
             $provider = 'provider' === $partner['auth']['type'] && \is_string($partner['auth']['service'] ?? null) ? service($partner['auth']['service']) : null;
             $id = 'signalbox.partner.'.$name;
@@ -161,6 +190,61 @@ final class SignalboxBundle extends AbstractBundle
                 ->args([$name, $partner, $provider])
                 ->public();
             $builder->registerAliasForArgument($id, HttpClientInterface::class, $name.'.client');
+            $clients[$name] = service($id);
+            // What the screens may show: never a secret.
+            $settings[$name] = [
+                'base_uri' => $partner['base_uri'],
+                'timeout' => $partner['timeout'],
+                'auth_type' => $partner['auth']['type'],
+                'expires_at' => \is_string($partner['auth']['expires_at'] ?? null) ? $partner['auth']['expires_at'] : null,
+                'bodies' => $partner['log']['bodies'],
+                'request_id_header' => $partner['request_id_header'],
+                'health_path' => $partner['health_path'],
+                'message_paths' => $partner['errors']['message'],
+                'code_paths' => $partner['errors']['code'],
+                'renew_before' => \is_int($partner['auth']['renew_before'] ?? null) ? $partner['auth']['renew_before'] : 60,
+            ];
         }
+
+        $services->set(PartnerRegistry::class)->args([$settings, service_locator($clients), service(PartnerClientFactory::class)]);
+        $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache'])]);
+
+        if (!$builder->getParameter(self::DASHBOARD)) {
+            return;
+        }
+
+        $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid()]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after']]);
+        $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
+        $services->set(DashboardController::class)
+            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class)])
+            ->public()
+            ->tag('controller.service_arguments');
+
+        $services->set(SignalboxProduct::class)->tag('switchyard.product');
+        $services->set(SignalboxNavigation::class)->args([$connection, service(HealthChecks::class)])->tag('switchyard.navigation');
+        $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
+
+        if ($builder->getParameter(self::SECURITY)) {
+            $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');
+        }
+    }
+
+    public function prependExtension(ContainerConfigurator $container, ContainerBuilder $builder): void
+    {
+        $dashboard = $builder->hasExtension('twig') && $builder->hasExtension('switchyard_ui') && interface_exists(ProductInterface::class);
+        $builder->setParameter(self::DASHBOARD, $dashboard);
+        $builder->setParameter(self::SECURITY, class_exists(Voter::class) && $builder->hasExtension('security'));
+
+        if (!$dashboard) {
+            return;
+        }
+
+        $builder->prependExtensionConfig('twig', ['paths' => [__DIR__.'/Resources/views' => 'Signalbox']]);
+        $builder->prependExtensionConfig('framework', ['translator' => ['paths' => [__DIR__.'/Resources/translations']]]);
+        $builder->prependExtensionConfig('switchyard_ui', [
+            'route_prefixes' => ['signalbox_'],
+            'asset_packages' => ['signalbox' => __DIR__.'/Resources/public'],
+        ]);
     }
 }
