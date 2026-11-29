@@ -38,11 +38,14 @@ final class SendTable
         $table->addColumn('body_excerpt', Types::TEXT, ['notnull' => false]);
         $table->addColumn('sent_at', Types::STRING, ['length' => 23]);
         $table->addColumn('problem_id', Types::STRING, ['length' => 36, 'notnull' => false]);
+        $table->addColumn('outcome', Types::STRING, ['length' => 16, 'notnull' => false]);
+        $table->addColumn('outcome_at', Types::STRING, ['length' => 23, 'notnull' => false]);
         $table->setPrimaryKey(['id']);
         $table->addIndex(['partner', 'sent_at'], 'signalbox_send_partner');
         $table->addIndex(['category', 'sent_at'], 'signalbox_send_category');
         $table->addIndex(['sent_at'], 'signalbox_send_sent_at');
         $table->addIndex(['problem_id', 'sent_at'], 'signalbox_send_problem');
         $table->addIndex(['cause'], 'signalbox_send_cause');
+        $table->addIndex(['request_id'], 'signalbox_send_request');
     }
 }

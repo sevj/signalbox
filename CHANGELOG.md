@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-29
+
+### Added
+
+- Deferred outcomes (switchyard-contracts ^1.3, `DeferredOutcome`, dispatched by Tollbooth or the host):
+  Signalbox finds the send by partner key and reference (a message by its send id or Message-ID, a file by
+  the basename of the dropped file, a call by its request id), stores each outcome once (the contract's
+  dedupe key, so a replayed reception adds nothing) in `signalbox_outcome`, and sums the send up:
+  in progress, accepted, refused, or partly refused when some items were accepted and others refused.
+- A message becomes delivered or bounced; a later progress does not move it back. A permanent failure
+  about a recipient blocks that address only.
+- A refused outcome is a failure of the partner: it goes into the problems (rejected when permanent) and
+  signals `signalbox.problem.opened`.
+- Screens: "What the partner answered later" on the send page (status, item, recipient, the partner's
+  words and code, the Tollbooth reception it came in), and the summary badge in the log.
+- An outcome that matches no send is kept, unlinked.
+
+### Changed
+
+- A send the partner refused later is kept as long as a failure, not pruned with the successes.
+- The file panel shows the kept copy only for writes.
+
 ## [0.5.1] - 2026-11-29
 
 ### Fixed

@@ -11,6 +11,7 @@ use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Files;
 use Signalbox\Log\Messages;
 use Signalbox\Log\MessageTable;
+use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
 use Signalbox\Log\ProblemTable;
 use Signalbox\Log\SendTable;
@@ -30,6 +31,7 @@ final readonly class Board
         private int $resolveAfter = 1800,
         private ?Messages $messages = null,
         private ?Files $files = null,
+        private ?Outcomes $outcomes = null,
     ) {
     }
 
@@ -221,6 +223,16 @@ final readonly class Board
         }
         $row['envelope'] = \in_array($row['channel'], ['mail', 'sms', 'chat'], true) ? $this->messages?->find($id) : null;
         $row['file'] = 'file' === $row['channel'] ? $this->files?->find($id) : null;
+        $row['outcomes'] = array_map(fn (array $outcome): array => [
+            'status' => $outcome['status'],
+            'permanent' => (bool) $outcome['permanent'],
+            'item' => $outcome['item'],
+            'recipient' => $outcome['recipient'],
+            'reason' => $outcome['reason'],
+            'code' => $outcome['code'],
+            'evidence' => $outcome['evidence'],
+            'occurred_at' => $this->time($outcome['occurred_at']),
+        ], $this->outcomes?->of($id) ?? []);
         $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.ProblemTable::NAME.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
 
         return $row;
@@ -359,6 +371,7 @@ final readonly class Board
             'url' => $send['url'],
             'path' => parse_url(\is_string($send['url']) ? $send['url'] : '', \PHP_URL_PATH) ?: '/',
             'endpoint' => $send['endpoint'],
+            'outcome' => $send['outcome'] ?? null,
             'status' => null !== $send['status'] ? $this->int($send['status']) : null,
             'category' => $send['category'],
             'code' => $send['error_code'],

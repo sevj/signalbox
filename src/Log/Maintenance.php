@@ -33,12 +33,14 @@ final readonly class Maintenance
         $successes = Problems::time($now->modify('-'.$this->successHours.' hours'));
         $failures = Problems::time($now->modify('-'.$this->failureDays.' days'));
 
-        $sends = (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME.' WHERE category IS NULL AND sent_at < ?', [$successes]);
+        // A send the partner refused later is kept as long as a failure.
+        $sends = (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME." WHERE category IS NULL AND (outcome IS NULL OR outcome IN ('progress', 'succeeded')) AND sent_at < ?", [$successes]);
         $sends += (int) $this->connection->executeStatement('DELETE FROM '.SendTable::NAME.' WHERE sent_at < ?', [$failures]);
         $problems = (int) $this->connection->executeStatement('DELETE FROM '.ProblemTable::NAME.' WHERE resolved_at IS NOT NULL AND resolved_at < ?', [$failures]);
 
         (new Messages($this->connection, $this->problems))->prune($now);
         (new Files($this->connection))->prune($now);
+        $this->connection->executeStatement('DELETE FROM '.OutcomeTable::NAME.' WHERE received_at < ? OR (send_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM '.SendTable::NAME.' s WHERE s.id = '.OutcomeTable::NAME.'.send_id))', [$failures]);
 
         return ['resolved' => $resolved, 'pruned_sends' => $sends, 'pruned_problems' => $problems];
     }

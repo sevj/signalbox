@@ -34,6 +34,7 @@ use Signalbox\Log\Files;
 use Signalbox\Log\FlushSendLog;
 use Signalbox\Log\Maintenance;
 use Signalbox\Log\Messages;
+use Signalbox\Log\Outcomes;
 use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Redactor;
@@ -41,6 +42,7 @@ use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Message\MailListener;
 use Signalbox\Message\NotifierListener;
+use Signalbox\Outcome\OutcomeListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
 use Switchyard\Contracts\Partner\PartnerKey;
@@ -228,6 +230,10 @@ final class SignalboxBundle extends AbstractBundle
             }
         }
         $services->set(BlockedAddresses::class)->args([$connection]);
+        $clientKeys = array_combine(array_keys($config['partners']), array_map(static fn (string $name, array $partner): string => $partner['partner_key'] ?? $name, array_keys($config['partners']), $config['partners']));
+        $fileKeys = array_combine(array_keys($config['files']), array_map(static fn (string $name, array $file): string => $file['partner_key'] ?? $name, array_keys($config['files']), $config['files']));
+        $services->set(Outcomes::class)->args([$connection, service(Problems::class), service(ProblemOpened::class), service(Messages::class), service(BlockedAddresses::class), $clientKeys, $fileKeys]);
+        $services->set(OutcomeListener::class)->args([service(Outcomes::class)])->tag('kernel.event_subscriber');
         $container->parameters()->set('signalbox.mask_recipients', $config['messages']['mask_recipients']);
         if ($config['messages']['enabled'] && class_exists(MailerMessageEvent::class)) {
             $services->set(MailListener::class)
@@ -294,7 +300,7 @@ final class SignalboxBundle extends AbstractBundle
         }
 
         $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid(), service('security.token_storage')->nullOnInvalid()]);
-        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class)]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(DashboardController::class)
             ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
@@ -312,8 +318,8 @@ final class SignalboxBundle extends AbstractBundle
             service(Board::class),
             service('router'),
             service('translator'),
-            array_combine(array_keys($config['partners']), array_map(static fn (string $name, array $partner): string => $partner['partner_key'] ?? $name, array_keys($config['partners']), $config['partners'])),
-            array_combine(array_keys($config['files']), array_map(static fn (string $name, array $file): string => $file['partner_key'] ?? $name, array_keys($config['files']), $config['files'])),
+            $clientKeys,
+            $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
         ])->tag('switchyard.partner_section_provider');
 

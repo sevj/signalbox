@@ -129,3 +129,13 @@ signalbox:
   files:
     crm_exports: { storage: crm.storage, partner_key: crm }
 ```
+
+## Answers that come later (0.6)
+
+Partners often answer after the send: a delivery report or a bounce for a mail, an acknowledgement file
+next to the file dropped. Tollbooth receives them and dispatches switchyard-contracts' `DeferredOutcome`;
+a host can dispatch it from its own code too. Signalbox finds the send (`partner` is the partner key, see
+`partner_key`; `reference` is the send id or Message-ID for messages, the basename of the dropped file
+for files, the request id for calls), shows the answers on the send page, marks messages delivered or
+bounced, blocks an address after a permanent failure, and counts refusals as problems. Without anything
+dispatching outcomes, sends stop at "accepted by the partner".
