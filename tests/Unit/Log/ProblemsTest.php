@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 use Signalbox\Error\Category;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Maintenance;
+use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
@@ -67,7 +68,7 @@ final class ProblemsTest extends TestCase
         $events->addListener(SignalEvent::class, static function (SignalEvent $signal) use (&$signals): void {
             $signals[] = $signal;
         });
-        $this->log = new DbalSendLog($this->connection, new Problems($this->connection), $events);
+        $this->log = new DbalSendLog($this->connection, new Problems($this->connection), new ProblemOpened($events));
 
         $this->send('10:00', Category::PartnerFailure, 503, null, 'Service Unavailable');
         $this->send('10:01', Category::PartnerFailure, 503, null, 'Service Unavailable');

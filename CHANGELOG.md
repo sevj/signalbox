@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-29
+
+### Fixed
+
+- A failed mail or notification that opens a problem now tells the alerting product (`signalbox.problem.opened`), as partner calls and files already did.
+
 ## [0.4.0] - 2026-11-29
 
 ### Added

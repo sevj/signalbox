@@ -10,9 +10,11 @@ use PHPUnit\Framework\TestCase;
 use Signalbox\Log\BlockedAddresses;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Messages;
+use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Schema;
 use Signalbox\Message\MailListener;
+use Switchyard\Contracts\Signal\SignalEvent;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\SentMessage;
@@ -25,6 +27,8 @@ final class MailListenerTest extends TestCase
     private Connection $connection;
     private EventDispatcher $events;
     private BlockedAddresses $blocked;
+    /** @var list<SignalEvent> */
+    private array $signals = [];
 
     protected function setUp(): void
     {
@@ -33,7 +37,11 @@ final class MailListenerTest extends TestCase
         $problems = new Problems($this->connection);
         $this->blocked = new BlockedAddresses($this->connection);
         $this->events = new EventDispatcher();
-        $this->events->addSubscriber(new MailListener(new DbalSendLog($this->connection, $problems), new Messages($this->connection, $problems), $this->blocked));
+        $opened = new ProblemOpened($this->events);
+        $this->events->addSubscriber(new MailListener(new DbalSendLog($this->connection, $problems, $opened), new Messages($this->connection, $problems, $opened), $this->blocked));
+        $this->events->addListener(SignalEvent::class, function (SignalEvent $signal): void {
+            $this->signals[] = $signal;
+        });
     }
 
     public function testASentMailIsLoggedWithItsDetails(): void
@@ -94,6 +102,17 @@ final class MailListenerTest extends TestCase
         self::assertSame('network', $this->connection->fetchOne('SELECT category FROM signalbox_send'));
         self::assertSame('failed', $this->connection->fetchOne('SELECT status FROM signalbox_message'));
         self::assertEquals(1, $this->connection->fetchOne('SELECT occurrences FROM signalbox_problem'));
+
+        self::assertCount(1, $this->signals, 'the failed mail opened a problem: the alerting product hears of it');
+        self::assertSame(ProblemOpened::TYPE, $this->signals[0]->type);
+        self::assertSame('network', $this->signals[0]->attributes['category']);
+        self::assertSame('MAIL mail', $this->signals[0]->attributes['endpoint']);
+
+        try {
+            $failing->send($this->mail());
+        } catch (TransportException) {
+        }
+        self::assertCount(1, $this->signals, 'a second failure joins the open problem without a new signal');
     }
 
     private function mail(): Email
