@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Signalbox\Error;
 
+use Switchyard\Contracts\Failure\CategorizedFailure;
+
 /**
  * A send to a partner that failed, told with the partner's own words:
  * "salesforce rejected POST /services/data/v61.0/sobjects/Contact (400 INVALID_EMAIL_ADDRESS): Email: invalid email address".
@@ -11,7 +13,7 @@ namespace Signalbox\Error;
  * Thrown as one of its subclasses, which also implement Symfony HttpClient's exception interfaces, so
  * existing catch blocks keep working.
  */
-abstract class PartnerCallFailed extends \RuntimeException
+abstract class PartnerCallFailed extends \RuntimeException implements CategorizedFailure
 {
     public function __construct(
         public readonly string $partner,
