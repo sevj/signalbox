@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-29
+
+### Fixed
+
+- The problem and partner pages no longer fail with a 500 when a failed call has no partner message (a 503 with an empty body, for instance): the message shows as a dash.
+
 ## [0.1.1] - 2026-11-29
 
 ### Changed

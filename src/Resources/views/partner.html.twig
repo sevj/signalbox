@@ -50,7 +50,7 @@
 <div class="sy-table" role="table" style="--cols: minmax(240px, 2fr) 160px 110px 130px">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'problems.col.problem'|trans }}</span><span role="columnheader">{{ 'problems.col.category'|trans }}</span><span role="columnheader" class="r">{{ 'problems.col.occurrences'|trans }}</span><span role="columnheader">{{ 'problems.col.last'|trans }}</span></div>
 {% for row in p.problems_open %}
-<a class="sy-tr" role="row" href="{{ path('signalbox_problem', {id: row.id}) }}"><span role="cell" class="cell-stack"><span class="strong">{{ row.status ?? 'problems.no_answer'|trans }}{% if row.code %} {{ row.code }}{% endif %} · {{ row.method }} {{ row.endpoint }}</span><small>{{ row.message|sy_truncate(90) }}</small></span><span role="cell">{{ sb.category(row.category) }}</span><span role="cell" class="r">{{ row.occurrences|sy_number }}</span><span role="cell">{{ sb.ago(row.last_seen) }}</span></a>
+<a class="sy-tr" role="row" href="{{ path('signalbox_problem', {id: row.id}) }}"><span role="cell" class="cell-stack"><span class="strong">{{ row.status ?? 'problems.no_answer'|trans }}{% if row.code %} {{ row.code }}{% endif %} · {{ row.method }} {{ row.endpoint }}</span><small>{{ (row.message ?? '—')|sy_truncate(90) }}</small></span><span role="cell">{{ sb.category(row.category) }}</span><span role="cell" class="r">{{ row.occurrences|sy_number }}</span><span role="cell">{{ sb.ago(row.last_seen) }}</span></a>
 {% endfor %}
 </div>{% endif %}
 </section>

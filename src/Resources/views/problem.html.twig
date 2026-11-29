@@ -42,7 +42,7 @@
 <div class="sy-table" role="table" style="--cols: 100px minmax(240px, 2fr) minmax(200px, 1.4fr) 90px">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'problem.message'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span></div>
 {% for send in p.recent %}
-<a class="sy-tr" role="row" href="{{ path('signalbox_send', {id: send.id}) }}"><span role="cell">{{ sb.clock(send.sent_at) }}</span><span role="cell">{{ send.message|sy_truncate(90) }}</span><span role="cell">{{ sb.cause(send.cause, true) }}</span><span role="cell" class="r">{{ sb.duration(send.duration_ms) }}</span></a>
+<a class="sy-tr" role="row" href="{{ path('signalbox_send', {id: send.id}) }}"><span role="cell">{{ sb.clock(send.sent_at) }}</span><span role="cell">{{ (send.message ?? '—')|sy_truncate(90) }}</span><span role="cell">{{ sb.cause(send.cause, true) }}</span><span role="cell" class="r">{{ sb.duration(send.duration_ms) }}</span></a>
 {% endfor %}
 </div>
 </section>
