@@ -1,0 +1,73 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% set s = send %}
+{% block title %}{{ s.method }} {{ s.path }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_partners') }}">signalbox</a> <span class="slash">/</span> <a href="{{ path('signalbox_sends') }}">{{ 'sends.crumb'|trans }}</a> <span class="slash">/</span> <span class="here">{{ s.id|slice(-8) }}</span>{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ s.method }} {{ s.path }}</h1><div class="sub">{{ s.partner }} · {{ s.sent_at|date('Y-m-d H:i:s') }}{% if s.request_id %} · {{ 'send.request_id'|trans }} {{ s.request_id }}{% endif %}</div></div>
+<div class="sy-actions">{{ sb.status(s) }}{% if s.category %}{{ sb.category(s.category) }}{% elseif s.attempts > 1 %}<span class="sy-badge info">{{ 'send.replayed'|trans|upper }}</span>{% endif %}{% if s.request_id %}<button class="sy-btn sm" type="button" data-copy="{{ s.request_id }}" data-done="{{ 'send.copied'|trans }}">{{ sy_icon('copy', '14') }}{{ 'send.copy_id'|trans }}</button>{% endif %}</div>
+</div>
+
+{% if s.category %}<div class="sy-notice {{ s.category == 'rejected' ? '' : 'bad' }}"><span class="sy-dot {{ s.category == 'rejected' ? 'info' : 'bad' }}"></span><span><b>{{ s.message ?? ('category.' ~ s.category)|trans }}</b>{% if s.code %} <span class="sy-m">{{ s.code }}</span>{% endif %}</span></div>{% endif %}
+
+<div class="sy-stats">
+<div class="sy-stat"><div class="sy-th">{{ 'send.duration'|trans }}</div><div class="v">{{ sb.duration(s.duration_ms) }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'sends.col.attempts'|trans }}</div><div class="v">{{ s.attempts }}{% if s.attempts > 1 %} <small>{{ 'send.one_replay'|trans }}</small>{% endif %}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'sends.col.cause'|trans }}</div><div class="v" style="font-size: 14px">{{ sb.cause(s.cause) }}</div></div>
+<div class="sy-stat"><div class="sy-th">{{ 'send.problem'|trans }}</div><div class="v" style="font-size: 14px">{% if s.problem %}<a href="{{ path('signalbox_problem', {id: s.problem.id}) }}">{{ 'send.problem_link'|trans({'%count%': s.problem.occurrences}) }}</a>{% else %}<span class="sy-mu">—</span>{% endif %}</div></div>
+</div>
+
+<div class="sb-cols">
+<div>
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.story'|trans }}</h2>{% if s.attempts > 1 %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'send.unseen'|trans }}</span>{% endif %}</div>
+<div class="sb-steps">
+{% if s.attempts > 1 %}
+<div class="sb-step"><span class="sy-dot bad"></span><span class="t"><b>{{ 'send.step.first'|trans }}</b><small>{{ 'send.step.dropped'|trans }}</small></span><span class="d"></span></div>
+<div class="sb-step"><span class="sy-dot {{ s.renewal and s.renewal.category is null ? 'info' : 'bad' }}"></span><span class="t"><b>{{ 'send.step.renewal'|trans }}{% if s.renewal %} · {{ s.renewal.status ?? '—' }}{% endif %}</b>{% if s.renewal %}<span><a href="{{ path('signalbox_send', {id: s.renewal.id}) }}">{{ s.renewal.method }} {{ s.renewal.path }}</a></span><small>{{ 'send.step.lock'|trans }}</small>{% endif %}</span><span class="d">{{ s.renewal ? sb.duration(s.renewal.duration_ms) : '' }}</span></div>
+<div class="sb-step"><span class="sy-dot {{ s.category is null ? 'ok' : 'bad' }}"></span><span class="t"><b>{{ 'send.step.second'|trans({'%status%': s.status ?? '—'}) }}</b><small>{{ 'send.step.same'|trans }}</small></span><span class="d">{{ sb.duration(s.duration_ms) }}</span></div>
+{% else %}
+<div class="sb-step"><span class="sy-dot {{ s.category is null ? 'ok' : (s.category == 'rejected' ? 'info' : 'bad') }}"></span><span class="t"><b>{{ s.status ? 'send.step.answer'|trans({'%status%': s.status}) : 'send.step.no_answer'|trans }}</b>{% if s.message %}<span>{{ s.message }}</span>{% endif %}</span><span class="d">{{ sb.duration(s.duration_ms) }}</span></div>
+{% endif %}
+</div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.request'|trans }}</h2></div>
+<pre class="sy-code">{{ s.method }} {{ s.url }}{% if s.request_id %}{{ "\n" }}{{ settings ? settings.request_id_header : 'X-Request-Id' }}  {{ s.request_id }}{% endif %}</pre>
+<div class="sy-facts"><span>{{ 'send.secrets'|trans }}</span></div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.body'|trans }}</h2></div>
+{% if s.body %}<pre class="sy-code">{{ s.body }}</pre>{% else %}<div class="sy-empty">{{ ('send.no_body.' ~ (settings ? settings.bodies : 'none'))|trans }}</div>{% endif %}
+</section>
+</div>
+
+<div>
+{% set c = signalbox_cause(s.cause) %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'sends.col.cause'|trans }}</h2></div>
+<div class="sb-pad">{% if c %}<p style="margin: 0 0 10px">{{ sb.cause(s.cause) }}</p><a class="sy-m" style="font-size: 12px" href="{{ path('signalbox_sends', {cause: s.cause, period: '7d'}) }}">{{ 'send.same_cause'|trans }} →</a>{% else %}<span class="sy-mu">{{ 'send.no_cause'|trans }}</span>{% endif %}</div>
+</section>
+
+{% if s.tags is not empty %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.tags'|trans }}</h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">{% for k, v in s.tags %}<dt>{{ k }}</dt><dd><a href="{{ path('signalbox_sends', {tag: v, period: '7d'}) }}">{{ v }}</a></dd>{% endfor %}</dl></div>
+</section>
+{% endif %}
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'send.partner'|trans }}</h2></div>
+<div class="sb-pad"><dl class="sy-kv sb-kv">
+<dt>{{ 'partner.kv.name'|trans }}</dt><dd><a href="{{ path('signalbox_partner', {name: s.partner}) }}">{{ s.partner }}</a></dd>
+{% if settings %}<dt>{{ 'partner.kv.type'|trans }}</dt><dd>{{ ('auth.type.' ~ settings.auth_type)|trans }}</dd>{% endif %}
+<dt>{{ 'problem.endpoint'|trans }}</dt><dd>{{ s.endpoint }}</dd>
+</dl></div>
+</section>
+</div>
+</div>
+{% endblock %}

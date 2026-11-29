@@ -1,0 +1,8 @@
+{% trans_default_domain 'signalbox' %}{% apply spaceless %}
+{% if auth.state == 'refused' %}{{ auth.error ? 'auth.detail.no_token'|trans : 'auth.detail.refused'|trans }}
+{% elseif auth.state == 'renewal_failed' %}{{ 'auth.detail.renewal_failed'|trans({'%until%': auth.token.expires ? auth.token.expires|date('H:i') : '—'}) }}
+{% elseif auth.state in ['expiring', 'expired'] %}{{ ('auth.detail.' ~ auth.state)|trans({'%date%': auth.expires_at|date('Y-m-d')}) }}
+{% elseif auth.state == 'unknown' %}{{ 'auth.detail.unknown'|trans }}
+{% elseif auth.token and auth.token.expires %}{{ 'auth.detail.token'|trans({'%expires%': auth.token.expires|date('H:i')}) }}
+{% else %}{{ 'auth.detail.ok'|trans }}{% endif %}
+{% endapply %}

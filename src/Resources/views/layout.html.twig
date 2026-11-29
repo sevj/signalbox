@@ -1,0 +1,5 @@
+{% extends '@SwitchyardKit/shell.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% block search_placeholder %}{{ 'search.placeholder'|trans }}{% endblock %}
+{% block stylesheets %}<link rel="stylesheet" href="{{ sy_asset('signalbox', 'signalbox.css') }}">{% endblock %}
+{% block head %}<link rel="icon" type="image/svg+xml" href="{{ sy_asset('signalbox', 'favicon.svg') }}">{% endblock %}

@@ -1,0 +1,294 @@
+nav:
+  partners: Partners
+  problems: Problems
+  sends: Sends
+  health: Health
+
+search:
+  placeholder: Filter the page
+
+ago:
+  now: just now
+  minutes: '{1} 1 min ago|]1,Inf[ %count% min ago'
+  hours: '{1} 1 h ago|]1,Inf[ %count% h ago'
+  days: '{1} yesterday|]1,Inf[ %count% days ago'
+
+category:
+  network: Network
+  auth: Authentication
+  quota: Quota
+  partner_failure: Partner failure
+  rejected: Rejected
+  unexpected_response: Unexpected response
+
+cause:
+  none: no cause
+  token: token renewal
+
+confirm:
+  cancel: Cancel
+
+auth:
+  type:
+    none: no credentials
+    api_key: API key
+    bearer: bearer token
+    basic: basic auth
+    client_credentials: client credentials
+    provider: token provider
+  state:
+    ok: ok
+    renewal_failed: renewal failing
+    refused: refused
+    expiring: expires soon
+    expired: expired
+    unknown: unknown
+  detail:
+    ok: credentials accepted
+    token: token valid until %expires%
+    renewal_failed: the current token works until %until%
+    refused: refused by the partner, even with a new token
+    no_token: no token could be obtained
+    expiring: valid until %date%
+    expired: expired on %date%
+    unknown: no call yet
+  notice:
+    renewal_failed: 'Renewing the token failed %at%: the current token works until %until%; Signalbox tries again on the next call, one worker at a time.'
+    refused: 'The partner refuses the credentials.'
+    expired: 'The credentials expired on %date%.'
+    expiring: 'The credentials expire on %date%.'
+
+filter:
+  partner: partner
+  category: category
+  state: state
+  result: result
+  period: period
+  cause: cause
+  tag: tag
+  tag_placeholder: order 10482, a customer…
+  all: all
+  apply: Apply
+  clear: Clear
+  periods:
+    1h: 1 h
+    24h: 24 h
+    7d: 7 days
+
+partners:
+  title: Partners
+  crumb: partners
+  search: Filter by name or address
+  sub: '{0} No partner configured|{1} 1 partner · %attention% to look at|]1,Inf[ %count% partners · %attention% to look at'
+  figures:
+    calls: Calls · 1 h
+    failures: Failures · 1 h
+    problems: Open problems
+    renewals: Token renewals · 24 h
+    renewal_failures: '{1} 1 failed|]1,Inf[ %count% failed'
+  col:
+    partner: Partner · worst first
+    auth: Authentication
+    calls: Calls · 1 h
+    failures: Failures
+    problems: Problems
+    last_failure: Last failure
+  never: none
+  empty: No partner is configured under signalbox.partners.
+  facts:
+    window: Figures over the last hour
+    retries: 'Signalbox never retries: the caller or Fluxx decides'
+
+partner:
+  test: Test the connection
+  renew: Renew the token
+  test_confirm:
+    title: Test the connection?
+    text: A new token is asked from the partner.
+    text_path: 'A new token is asked, then GET %path% is called.'
+  renew_confirm:
+    title: Renew the token now?
+    text: The current token is dropped and a new one is asked. Partners that revoke the previous token will refuse it from now on.
+  done:
+    tested: The connection works.
+    renewed: A new token was obtained.
+  failed: It failed.
+  traffic: Traffic
+  traffic_window: last 60 minutes
+  traffic_aria: calls per minute over 60 minutes, failures by category
+  legend:
+    ok: succeeded
+  now: now
+  open_problems: Open problems
+  all_problems: every problem
+  no_problem: No open problem.
+  recent: Latest sends
+  log: the partner's log
+  no_send: Nothing sent yet.
+  credentials: Credentials
+  settings: Settings
+  no_secrets: without the secrets
+  bodies:
+    none: not kept
+    failures: kept for failures, 16 KB at most
+    all: kept, 16 KB at most
+  kv:
+    name: name
+    type: type
+    obtained: obtained
+    expires: expires
+    last_attempt: last attempt
+    renew_before: renew before
+    valid_until: valid until
+    address: address
+    timeout: timeout
+    default: HttpClient's default
+    message: partner's message
+    usual_places: found in the usual places
+    bodies: bodies
+    request_id: request id
+    retries: retries
+    no_retries: 'none: the caller or Fluxx decides'
+    no_token: no token cached
+
+problems:
+  title: Problems
+  crumb: problems
+  search: Filter by message, code or address
+  sub: Sends that fail the same way, grouped · %open% open · %resolved% resolved
+  state:
+    recent: open, and resolved over 24 h
+    open: open
+    resolved: resolved
+    open_one: open
+    resolved_one: resolved
+  col:
+    state: State
+    problem: Problem · partner's message
+    category: Category
+    occurrences: Occurrences
+    last: Last
+    caller: What called
+  no_answer: no answer
+  since: since %time%
+  resolved_at: resolved %time%
+  more_causes: '{1} and 1 other|]1,Inf[ and %count% others'
+  empty: No problem.
+  facts:
+    grouping: 'A problem = same partner, category, status, code and address (identifiers replaced by {id}); resolved after 30 min without a failure'
+
+problem:
+  title: '%partner% problem'
+  heading:
+    network: '%partner% cannot be reached'
+    auth: '%partner% refuses the credentials'
+    quota: '%partner% throttles the calls'
+    partner_failure: '%partner% fails'
+    rejected: '%partner% rejects what is sent'
+    unexpected_response: '%partner% answers unexpectedly'
+  open_since: open since %time%
+  resolved: resolved %resolved%
+  advice:
+    network: 'The partner could not be reached: check its address and its status. Fluxx retries these steps.'
+    auth: 'The partner refuses the credentials, even with a new token: check them with the partner.'
+    quota: 'The partner throttles the calls: spread them out, or ask the partner for more.'
+    partner_failure: 'The partner fails on its side. Fluxx retries these steps; nothing to change in the application.'
+    rejected: 'The partner refuses the content sent: sending it again changes nothing. Fluxx does not retry these steps; fix the data, then relaunch the run.'
+    unexpected_response: 'The partner answered, but the application could not use the answer.'
+  callers: What called
+  resolves: Resolves at
+  resolved_on: Resolved at
+  partner_says: What the partner says
+  last_occurrence: last occurrence
+  message: message
+  code: code
+  status: status
+  endpoint: address
+  no_body: The response body is not kept for this partner (log.bodies); the message and code were extracted on the way.
+  per_quarter: per quarter hour, 3 h
+  recent: Latest occurrences
+  in_log: in the log
+  no_cause: No known cause.
+  times: '{1} once|]1,Inf[ %count% times'
+  signature: Signature
+  business: business failure
+
+sends:
+  title: Sends
+  crumb: sends
+  search: Filter by address, code or request id
+  sub: '{0} Nothing matches|{1} The latest send|]1,Inf[ The latest %count% sends'
+  result:
+    failed: failures
+    succeeded: successes
+    replayed: replayed after a 401
+  col:
+    time: Time
+    request: Request
+    status: Status
+    duration: Duration
+    attempts: Attempts
+    cause: Cause
+  renewed: token renewed
+  empty: Nothing sent that matches.
+  facts:
+    attempts: '<b>Attempts 2</b> = replayed once after a 401, with a new token'
+    retries: No other retry
+
+send:
+  request_id: request id
+  replayed: replayed after 401
+  copy_id: Copy the id
+  copied: Copied
+  duration: Total duration
+  one_replay: 1 replay after a 401
+  problem: Problem
+  problem_link: '{1} 1 occurrence|]1,Inf[ %count% occurrences'
+  story: What happened
+  unseen: what the caller did not see
+  step:
+    first: Attempt 1 · 401
+    dropped: the cached token is dropped
+    renewal: Token renewal
+    lock: one worker renews; the others wait for its token
+    second: Attempt 2 · %status%
+    same: same request, new token
+    answer: Answer · %status%
+    no_answer: No answer
+  request: Request
+  secrets: Credentials, cookies and secret parameters are never kept
+  body: Response body
+  no_body:
+    none: Not kept for this partner (log.bodies).
+    failures: Kept only for failures.
+    all: Empty.
+  same_cause: every send with this cause
+  no_cause: Nothing known caused it.
+  tags: Tags
+  partner: Partner
+
+health:
+  crumb: health
+  sub: '%count% checks · %problems% to look at'
+  none: Nothing to check.
+  status:
+    ok: ok
+    info: info
+    warning: warning
+    critical: critical
+  credentials:
+    label: credentials
+    ok: Accepted
+    refused: Refused by the partner in the last 15 minutes
+    renewal_failed: 'Renewing the token fails: %error%'
+    expiring: 'Expire on %date%, in %days% days'
+    expired: Expired on %date%
+  failures:
+    label: failure rate
+    few: Too few calls over 15 minutes to judge (%calls%)
+    ok: '%rate% % over 15 minutes'
+    high: '%rate% % over 15 minutes (%failed% of %calls% calls)'
+  token_cache:
+    label: token cache
+    shared: Shared between the workers
+    local: 'Local to the machine (%class%): each server asks its own tokens; use a shared pool, or say signalbox.token_cache_shared: true'

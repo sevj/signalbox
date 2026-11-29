@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Dashboard;
+
+use Switchyard\Contracts\Reference\ObjectReference;
+use Switchyard\Contracts\Reference\ObjectReferenceResolverInterface;
+use Twig\Extension\AbstractExtension;
+use Twig\TwigFunction;
+
+/**
+ * `signalbox_cause(cause)`: what caused a send, as shown on screen: the product, a label and a link
+ * when the product that owns the cause can resolve it.
+ *
+ * @internal
+ */
+final class CauseExtension extends AbstractExtension
+{
+    /** @var array<string, array{product: string, label: string, url: ?string, token: bool}> */
+    private array $resolved = [];
+
+    /**
+     * @param iterable<object> $resolvers services tagged switchyard.reference_resolver
+     */
+    public function __construct(private readonly iterable $resolvers = [])
+    {
+    }
+
+    public function getFunctions(): array
+    {
+        return [new TwigFunction('signalbox_cause', $this->cause(...))];
+    }
+
+    /**
+     * @return array{product: string, label: string, url: ?string, token: bool}|null
+     */
+    public function cause(?string $cause): ?array
+    {
+        if (null === $cause || '' === $cause) {
+            return null;
+        }
+
+        return $this->resolved[$cause] ??= $this->resolve($cause);
+    }
+
+    /**
+     * @return array{product: string, label: string, url: ?string, token: bool}
+     */
+    private function resolve(string $cause): array
+    {
+        try {
+            $reference = ObjectReference::fromString($cause);
+        } catch (\InvalidArgumentException) {
+            return ['product' => '', 'label' => $cause, 'url' => null, 'token' => false];
+        }
+
+        if ('signalbox' === $reference->product && 'token' === $reference->type) {
+            return ['product' => 'signalbox', 'label' => $reference->id, 'url' => null, 'token' => true];
+        }
+
+        foreach ($this->resolvers as $resolver) {
+            if (!$resolver instanceof ObjectReferenceResolverInterface) {
+                continue;
+            }
+            try {
+                $resolved = $resolver->resolve($reference);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (null !== $resolved) {
+                return ['product' => $reference->product, 'label' => $resolved->label, 'url' => $resolved->url, 'token' => false];
+            }
+        }
+
+        return ['product' => $reference->product, 'label' => $reference->type.' '.$reference->id, 'url' => null, 'token' => false];
+    }
+}

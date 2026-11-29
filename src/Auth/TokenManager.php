@@ -80,6 +80,25 @@ final class TokenManager
     }
 
     /**
+     * The cached token, without renewing it: for the screens.
+     */
+    public function peek(): ?AccessToken
+    {
+        return $this->cached();
+    }
+
+    /**
+     * Asks a new token now, whatever the cached one: the operator's "Renew the token".
+     */
+    public function renew(): AccessToken
+    {
+        $this->cache->deleteItem($this->key());
+        $this->cache->deleteItem($this->key().'.failed');
+
+        return $this->current();
+    }
+
+    /**
      * Forgets the token the partner refused. Given the refused value, a fresher token stored by another
      * worker meanwhile is kept.
      */

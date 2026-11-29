@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Signalbox\Log;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Types\Types;
 
 /**
  * The send log in the database. Sends are buffered and written at the end of the request, command or
@@ -57,10 +56,10 @@ final class DbalSendLog implements SendLogInterface
                 'attempts' => $send->attempts,
                 'request_id' => $send->requestId,
                 'cause' => $send->cause,
-                'tags' => [] !== $send->tags ? $send->tags : null,
+                'tags' => [] !== $send->tags ? json_encode($send->tags, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR) : null,
                 'body_excerpt' => $send->bodyExcerpt,
                 'sent_at' => Problems::time($send->sentAt),
-            ], ['tags' => Types::JSON]);
+            ]);
         }
     }
 

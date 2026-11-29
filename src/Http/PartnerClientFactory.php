@@ -52,12 +52,18 @@ final class PartnerClientFactory
 
         $errors = new ErrorExtractor($config['errors']['message'], $config['errors']['code']);
         $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']]);
-        $transport = fn (?AuthenticatorInterface $auth): PartnerHttpClient => new PartnerHttpClient(
-            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause),
+        $transport = fn (?AuthenticatorInterface $auth, ?string $cause = null): PartnerHttpClient => new PartnerHttpClient(
+            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause),
             $partner,
         );
 
-        return $transport($this->authenticator($partner, $config['auth'], $provider, $transport(null)));
+        // Token requests go through a client without credentials, logged with their own cause.
+        return $transport($this->authenticator($partner, $config['auth'], $provider, $transport(null, self::tokenCause($partner))));
+    }
+
+    public static function tokenCause(string $partner): string
+    {
+        return 'signalbox:token:'.$partner;
     }
 
     /**
