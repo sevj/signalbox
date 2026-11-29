@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-11-29
+
+### Fixed
+
+- A send refused later links to the problem its refusal opened (the send page's Problem tile).
+- A cause or evidence names its product once, by its mark and name (switchyard-kit ^1.3.1), instead of the
+  slug followed by the resolver's label that starts with the product again.
+- An answer's reason and code are set apart.
+
 ## [0.6.0] - 2026-11-29
 
 ### Added

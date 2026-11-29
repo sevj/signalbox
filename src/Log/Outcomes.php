@@ -106,7 +106,11 @@ final readonly class Outcomes
                 requestId: null,
                 sentAt: $occurred,
             );
-            $this->opened->tell($failure, $this->problems->record($failure));
+            $problem = $this->problems->record($failure);
+            $this->opened->tell($failure, $problem);
+            if (null !== $problem) {
+                $this->connection->executeStatement('UPDATE '.SendTable::NAME.' SET problem_id = ? WHERE id = ? AND problem_id IS NULL', [$problem, $send['id']]);
+            }
         }
 
         return $send['id'];

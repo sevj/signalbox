@@ -69,7 +69,10 @@ final class CauseExtension extends AbstractExtension
                 continue;
             }
             if (null !== $resolved) {
-                return ['product' => $reference->product, 'label' => $resolved->label, 'url' => $resolved->url, 'token' => false];
+                // Resolvers often start their label with the product's name, which the mark already shows.
+                $label = preg_replace('/^'.preg_quote($reference->product, '/').'\s*·\s*/i', '', $resolved->label) ?? $resolved->label;
+
+                return ['product' => $reference->product, 'label' => '' !== $label ? $label : $resolved->label, 'url' => $resolved->url, 'token' => false];
             }
         }
 

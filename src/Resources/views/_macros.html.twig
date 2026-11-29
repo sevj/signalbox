@@ -13,7 +13,7 @@
 {% set c = signalbox_cause(cause) %}
 {% if c is null %}<span class="sy-mu">{{ 'cause.none'|trans({}, 'signalbox') }}</span>
 {% elseif c.token %}<span class="sy-mu">{{ 'cause.token'|trans({}, 'signalbox') }}</span>
-{% else %}<span class="sb-cause">{% if c.product %}{{ sy_product(c.product, 14) }}<span class="sy-mu">·</span>{% endif %}{% if c.url and not plain %}<a href="{{ c.url }}">{{ c.label }}</a>{% else %}<span>{{ c.label }}</span>{% endif %}</span>{% endif %}
+{% else %}<span class="sb-cause">{% if c.product %}{{ sy_product(c.product, 14, named: true) }}<span class="sy-mu">·</span>{% endif %}{% if c.url and not plain %}<a href="{{ c.url }}">{{ c.label }}</a>{% else %}<span>{{ c.label }}</span>{% endif %}</span>{% endif %}
 {% endapply %}{% endmacro %}
 
 {% macro ago(time) %}{% apply spaceless %}
