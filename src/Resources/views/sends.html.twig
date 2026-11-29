@@ -38,7 +38,7 @@
 <span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'sends.col.request'|trans }}</span>
 {% if http %}{{ sb.request(send) }}{% else %}<span>→ {{ sb.recipients(send.recipients, mask) }}</span>{% if send.subject %}<small>{{ send.subject|sy_truncate(80) }}</small>{% endif %}{% endif %}
 {% if http and send.tags is not empty %}<small>{% for k, v in send.tags %}{{ k }}={{ v }}{{ not loop.last ? ' · ' : '' }}{% endfor %}</small>{% endif %}</span>
-<span role="cell"><span class="sy-cell-label">{{ 'sends.col.status'|trans }}</span>{% if send.channel == 'file' %}{% if not send.category %}<span class="sy-badge ok">OK</span>{% endif %}{% elseif http %}{{ sb.status(send) }}{% elseif send.message_status %}{{ sb.message_status(send.message_status) }}{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'sends.col.status'|trans }}</span>{% if send.channel == 'file' %}{% if not send.category %}<span class="sy-badge ok">OK</span>{% endif %}{% elseif http %}{{ sb.status(send) }}{% elseif send.message_status %}{{ sb.message_status(send.message_status) }}{% endif %}{% if send.outcome and send.channel not in ['mail', 'sms', 'chat'] %} {{ sb.outcome(send.outcome) }}{% endif %}</span>
 <span role="cell"><span class="sy-cell-label">{{ 'filter.category'|trans }}</span>{% if send.category %}{{ sb.category(send.category) }}{% elseif send.attempts > 1 %}<span class="sy-mu">{{ 'sends.renewed'|trans }}</span>{% else %}<span class="sy-mu">—</span>{% endif %}</span>
 <span role="cell" class="r"><span class="sy-cell-label">{{ 'sends.col.duration'|trans }}</span>{{ sb.duration(send.duration_ms) }}</span>
 <span role="cell" class="r"><span class="sy-cell-label">{{ 'sends.col.attempts'|trans }}</span>{{ send.attempts }}</span>

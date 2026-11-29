@@ -58,6 +58,10 @@
 <span class="sy-badge {{ tones[status] ?? 'neutral' }}">{{ ('message.status.' ~ status)|trans({}, 'signalbox')|upper }}</span>
 {% endapply %}{% endmacro %}
 
+{% macro outcome(status) %}{% apply spaceless %}
+{% if status %}{% set tones = {progress: 'running', succeeded: 'ok', failed: 'bad', partial: 'warning'} %}<span class="sy-badge {{ tones[status] ?? 'neutral' }}" title="{{ 'outcome.explain'|trans({}, 'signalbox') }}">{{ ('outcome.summary.' ~ status)|trans({}, 'signalbox')|upper }}</span>{% endif %}
+{% endapply %}{% endmacro %}
+
 {% macro recipient(address, mask) %}{% apply spaceless %}
 {% if not mask %}{{ address }}{% elseif '@' in address %}{% set parts = address|split('@', 2) %}{{ parts[0]|slice(0, 1) }}•••@{{ parts[1] }}{% else %}{{ address|slice(0, 6) }} •• •• {{ address|slice(-2) }}{% endif %}
 {% endapply %}{% endmacro %}

@@ -20,6 +20,8 @@ final readonly class Messages
     public const string SENT = 'sent';
     public const string FAILED = 'failed';
     public const string HELD = 'held';
+    public const string DELIVERED = 'delivered';
+    public const string BOUNCED = 'bounced';
 
     public function __construct(
         private Connection $connection,
@@ -54,6 +56,22 @@ final readonly class Messages
 
     public function progress(string $sendId, string $status, ?string $detail = null): void
     {
+        $this->append($sendId, $status, $detail, []);
+    }
+
+    /**
+     * A step reported later by the provider. A delivered or bounced message stays so when a late
+     * progress arrives: the step goes on the timeline, the status does not move back.
+     */
+    public function outcome(string $sendId, string $status, ?string $detail, bool $final): void
+    {
+        $current = $this->connection->fetchOne('SELECT status FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
+        if (!$final && \in_array($current, [self::DELIVERED, self::BOUNCED], true)) {
+            $this->append($sendId, $current, $detail, [], $status);
+
+            return;
+        }
+
         $this->append($sendId, $status, $detail, []);
     }
 
@@ -167,7 +185,7 @@ final readonly class Messages
     /**
      * @param array<string, mixed> $columns
      */
-    private function append(string $sendId, string $status, ?string $detail, array $columns): void
+    private function append(string $sendId, string $status, ?string $detail, array $columns, ?string $step = null): void
     {
         $timeline = $this->connection->fetchOne('SELECT timeline FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
         if (!\is_string($timeline)) {
@@ -176,7 +194,7 @@ final readonly class Messages
 
         $steps = json_decode($timeline, true);
         $steps = \is_array($steps) ? $steps : [];
-        $steps[] = self::step($status, $detail);
+        $steps[] = self::step($step ?? $status, $detail);
 
         $this->connection->update(MessageTable::NAME, ['status' => $status, 'timeline' => self::json($steps)] + array_filter($columns, static fn (mixed $v): bool => null !== $v), ['send_id' => $sendId]);
     }

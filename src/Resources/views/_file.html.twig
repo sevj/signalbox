@@ -6,7 +6,7 @@
 {% if f.target %}<dt>{{ 'file.target'|trans }}</dt><dd>{{ f.target }}</dd>{% endif %}
 {% if f.size is not null %}<dt>{{ 'file.size'|trans }}</dt><dd>{{ f.size|sy_number }} {{ 'file.bytes'|trans }}</dd>{% endif %}
 {% if f.sha256 %}<dt>SHA-256</dt><dd>{{ f.sha256 }}</dd>{% endif %}
-<dt>{{ 'file.copy'|trans }}</dt><dd>{{ f.kept ? 'file.kept'|trans({'%until%': f.copy_until|slice(0, 16)}) : 'file.not_kept'|trans }}</dd>
+{% if s.method == 'WRITE' %}<dt>{{ 'file.copy'|trans }}</dt><dd>{{ f.kept ? 'file.kept'|trans({'%until%': f.copy_until|slice(0, 16)}) : 'file.not_kept'|trans }}</dd>{% endif %}
 </dl></div>
 </section>
 

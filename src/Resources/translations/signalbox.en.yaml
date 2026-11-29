@@ -417,3 +417,20 @@ partner_section:
     refused: the partner refuses the credentials
     expired: credentials expired on %date%
     expiring: credentials expire on %date%
+
+outcome:
+  title: What the partner answered later
+  none: No answer from the partner yet.
+  explain: What the partner answered after the send (an acknowledgement, a delivery report), received through Tollbooth
+  permanent: permanent
+  evidence: received in
+  more: '%count% more answers'
+  status:
+    progress: in progress
+    succeeded: accepted
+    failed: refused
+  summary:
+    progress: in progress
+    succeeded: accepted
+    failed: refused
+    partial: partly refused

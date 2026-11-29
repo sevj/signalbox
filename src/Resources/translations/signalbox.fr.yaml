@@ -417,3 +417,20 @@ partner_section:
     refused: le partenaire refuse les identifiants
     expired: identifiants expirés le %date%
     expiring: identifiants valables jusqu'au %date%
+
+outcome:
+  title: Ce que le partenaire a répondu ensuite
+  none: Pas encore de réponse du partenaire.
+  explain: Ce que le partenaire a répondu après l'envoi (un accusé de réception, un rapport de remise), reçu par Tollbooth
+  permanent: définitif
+  evidence: reçu dans
+  more: '%count% réponses de plus'
+  status:
+    progress: en cours
+    succeeded: accepté
+    failed: refusé
+  summary:
+    progress: en cours
+    succeeded: accepté
+    failed: refusé
+    partial: refusé en partie

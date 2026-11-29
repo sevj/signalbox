@@ -38,6 +38,10 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Signalbox\\Message\\.*
+    - name: Outcome
+      collectors:
+        - type: classLike
+          value: ^Signalbox\\Outcome\\.*
     - name: File
       collectors:
         - type: classLike
@@ -51,7 +55,7 @@ deptrac:
         - type: classLike
           value: ^Signalbox\\Command\\.*
   ruleset:
-    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal, Message, File]
+    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal, Message, File, Outcome]
     Auth: ~
     Error: ~
     Log: [Error]
@@ -62,4 +66,5 @@ deptrac:
     Context: ~
     File: [Context, Error, Log]
     Message: [Context, Error, Log]
+    Outcome: [Log]
     Command: [Log]
