@@ -43,7 +43,8 @@ final readonly class SignalboxHealth implements HealthCheckProviderInterface
                     default => HealthStatus::Ok,
                 },
                 $this->translator->trans($check->detail, $check->parameters, 'signalbox'),
-                null !== $check->partner ? $this->urls->generate('signalbox_partner', ['name' => $check->partner]) : $this->urls->generate('signalbox_health'),
+                // A partner's check leads to its page; the others have no screen of their own.
+                null !== $check->partner ? $this->urls->generate('signalbox_partner', ['name' => $check->partner]) : null,
             );
         }
     }

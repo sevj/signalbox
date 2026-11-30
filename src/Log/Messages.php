@@ -27,6 +27,7 @@ final readonly class Messages
         private Connection $connection,
         private Problems $problems,
         private ProblemOpened $opened = new ProblemOpened(),
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -36,7 +37,7 @@ final readonly class Messages
      */
     public function open(string $sendId, array $recipients, ?string $subject, ?string $template, array $attachments, string $status, ?string $body, ?\DateTimeImmutable $bodyUntil, ?string $detail = null): void
     {
-        $this->connection->insert(MessageTable::NAME, [
+        $this->connection->insert($this->tables->message, [
             'send_id' => $sendId,
             'recipients' => self::json($recipients),
             'subject' => null !== $subject ? mb_substr($subject, 0, 2000) : null,
@@ -51,7 +52,7 @@ final readonly class Messages
 
     public function exists(string $sendId): bool
     {
-        return false !== $this->connection->fetchOne('SELECT 1 FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
+        return false !== $this->connection->fetchOne('SELECT 1 FROM '.$this->tables->message.' WHERE send_id = ?', [$sendId]);
     }
 
     public function progress(string $sendId, string $status, ?string $detail = null): void
@@ -65,7 +66,7 @@ final readonly class Messages
      */
     public function outcome(string $sendId, string $status, ?string $detail, bool $final): void
     {
-        $current = $this->connection->fetchOne('SELECT status FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
+        $current = $this->connection->fetchOne('SELECT status FROM '.$this->tables->message.' WHERE send_id = ?', [$sendId]);
         if (!$final && \in_array($current, [self::DELIVERED, self::BOUNCED], true)) {
             $this->append($sendId, $current, $detail, [], $status);
 
@@ -78,7 +79,7 @@ final readonly class Messages
     public function sent(string $sendId, ?string $providerId, ?int $size, int $durationMs): void
     {
         $this->append($sendId, self::SENT, $providerId, ['provider_id' => null !== $providerId ? mb_substr($providerId, 0, 255) : null, 'size' => $size]);
-        $this->connection->update(SendTable::NAME, ['duration_ms' => $durationMs], ['id' => $sendId]);
+        $this->connection->update($this->tables->send, ['duration_ms' => $durationMs], ['id' => $sendId]);
     }
 
     /**
@@ -88,7 +89,7 @@ final readonly class Messages
     {
         $this->append($send->id, self::FAILED, $send->errorMessage, []);
         // The partner, channel and endpoint the send was opened with (the failure event may not know them).
-        $row = $this->connection->fetchAssociative('SELECT partner, channel, method, endpoint, url, sent_at FROM '.SendTable::NAME.' WHERE id = ?', [$send->id]) ?: [];
+        $row = $this->connection->fetchAssociative('SELECT partner, channel, method, endpoint, url, sent_at FROM '.$this->tables->send.' WHERE id = ?', [$send->id]) ?: [];
         $text = static fn (string $column, string $default): string => \is_string($row[$column] ?? null) ? $row[$column] : $default;
         $failure = new Send(
             id: $send->id,
@@ -108,7 +109,7 @@ final readonly class Messages
         );
         $problem = $this->problems->record($failure);
         $this->opened->tell($failure, $problem);
-        $this->connection->update(SendTable::NAME, [
+        $this->connection->update($this->tables->send, [
             'category' => $send->category?->value,
             'status' => $send->status,
             'error_code' => $send->errorCode,
@@ -123,7 +124,7 @@ final readonly class Messages
      */
     public function find(string $sendId): ?array
     {
-        $row = $this->connection->fetchAssociative('SELECT * FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
+        $row = $this->connection->fetchAssociative('SELECT * FROM '.$this->tables->message.' WHERE send_id = ?', [$sendId]);
         if (false === $row) {
             return null;
         }
@@ -141,9 +142,9 @@ final readonly class Messages
      */
     public function startedAt(string $sendId): ?\DateTimeImmutable
     {
-        $at = $this->connection->fetchOne('SELECT sent_at FROM '.SendTable::NAME.' WHERE id = ?', [$sendId]);
+        $at = $this->connection->fetchOne('SELECT sent_at FROM '.$this->tables->send.' WHERE id = ?', [$sendId]);
 
-        return \is_string($at) ? \DateTimeImmutable::createFromFormat(Problems::FORMAT, $at, new \DateTimeZone('UTC')) ?: null : null;
+        return Problems::parse($at);
     }
 
     /**
@@ -151,9 +152,9 @@ final readonly class Messages
      */
     public function prune(\DateTimeImmutable $now): int
     {
-        $count = (int) $this->connection->executeStatement('UPDATE '.MessageTable::NAME.' SET body = NULL, body_until = NULL WHERE body_until IS NOT NULL AND body_until < ?', [Problems::time($now)]);
+        $count = (int) $this->connection->executeStatement('UPDATE '.$this->tables->message.' SET body = NULL, body_until = NULL WHERE body_until IS NOT NULL AND body_until < ?', [Problems::time($now)]);
 
-        return $count + (int) $this->connection->executeStatement('DELETE FROM '.MessageTable::NAME.' WHERE send_id NOT IN (SELECT id FROM '.SendTable::NAME.')');
+        return $count + (int) $this->connection->executeStatement('DELETE FROM '.$this->tables->message.' WHERE send_id NOT IN (SELECT id FROM '.$this->tables->send.')');
     }
 
     public static function category(\Throwable $error): Category
@@ -187,7 +188,7 @@ final readonly class Messages
      */
     private function append(string $sendId, string $status, ?string $detail, array $columns, ?string $step = null): void
     {
-        $timeline = $this->connection->fetchOne('SELECT timeline FROM '.MessageTable::NAME.' WHERE send_id = ?', [$sendId]);
+        $timeline = $this->connection->fetchOne('SELECT timeline FROM '.$this->tables->message.' WHERE send_id = ?', [$sendId]);
         if (!\is_string($timeline)) {
             return;
         }
@@ -196,7 +197,7 @@ final readonly class Messages
         $steps = \is_array($steps) ? $steps : [];
         $steps[] = self::step($step ?? $status, $detail);
 
-        $this->connection->update(MessageTable::NAME, ['status' => $status, 'timeline' => self::json($steps)] + array_filter($columns, static fn (mixed $v): bool => null !== $v), ['send_id' => $sendId]);
+        $this->connection->update($this->tables->message, ['status' => $status, 'timeline' => self::json($steps)] + array_filter($columns, static fn (mixed $v): bool => null !== $v), ['send_id' => $sendId]);
     }
 
     /**

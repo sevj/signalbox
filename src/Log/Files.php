@@ -16,14 +16,14 @@ final readonly class Files
     /** Larger contents are not copied, whatever the configuration. */
     public const int MAX_COPY = 2097152;
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private readonly Tables $tables = new Tables())
     {
     }
 
     public function record(string $sendId, string $path, ?string $target, ?int $size, ?string $sha256, ?string $copy, ?\DateTimeImmutable $copyUntil): void
     {
         $kept = null !== $copy && \strlen($copy) <= self::MAX_COPY ? $copy : null;
-        $this->connection->insert(FileTable::NAME, [
+        $this->connection->insert($this->tables->file, [
             'send_id' => $sendId,
             'path' => $path,
             'target' => $target,
@@ -39,14 +39,14 @@ final readonly class Files
      */
     public function find(string $sendId): ?array
     {
-        $row = $this->connection->fetchAssociative('SELECT send_id, path, target, size, sha256, copy IS NOT NULL AS kept, copy_until FROM '.FileTable::NAME.' WHERE send_id = ?', [$sendId]);
+        $row = $this->connection->fetchAssociative('SELECT send_id, path, target, size, sha256, copy IS NOT NULL AS kept, copy_until FROM '.$this->tables->file.' WHERE send_id = ?', [$sendId]);
 
         return false === $row ? null : $row;
     }
 
     public function copy(string $sendId): ?string
     {
-        $copy = $this->connection->fetchOne('SELECT copy FROM '.FileTable::NAME.' WHERE send_id = ?', [$sendId]);
+        $copy = $this->connection->fetchOne('SELECT copy FROM '.$this->tables->file.' WHERE send_id = ?', [$sendId]);
         $decoded = \is_string($copy) ? base64_decode($copy, true) : false;
 
         return false === $decoded ? null : $decoded;
@@ -54,8 +54,8 @@ final readonly class Files
 
     public function prune(\DateTimeImmutable $now): int
     {
-        $count = (int) $this->connection->executeStatement('UPDATE '.FileTable::NAME.' SET copy = NULL, copy_until = NULL WHERE copy_until IS NOT NULL AND copy_until < ?', [Problems::time($now)]);
+        $count = (int) $this->connection->executeStatement('UPDATE '.$this->tables->file.' SET copy = NULL, copy_until = NULL WHERE copy_until IS NOT NULL AND copy_until < ?', [Problems::time($now)]);
 
-        return $count + (int) $this->connection->executeStatement('DELETE FROM '.FileTable::NAME.' WHERE send_id NOT IN (SELECT id FROM '.SendTable::NAME.')');
+        return $count + (int) $this->connection->executeStatement('DELETE FROM '.$this->tables->file.' WHERE send_id NOT IN (SELECT id FROM '.$this->tables->send.')');
     }
 }

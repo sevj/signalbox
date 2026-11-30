@@ -12,8 +12,8 @@ use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Maintenance;
 use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Switchyard\Contracts\Signal\SignalEvent;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
@@ -26,7 +26,7 @@ final class ProblemsTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
         $this->log = new DbalSendLog($this->connection, new Problems($this->connection));
     }
 
@@ -41,7 +41,7 @@ final class ProblemsTest extends TestCase
         $problems = $this->connection->fetchAllAssociative('SELECT category, occurrences, first_seen, last_seen, last_message FROM signalbox_problem ORDER BY first_seen');
 
         self::assertCount(2, $problems);
-        self::assertSame(['rejected', 2, '2026-11-29 10:00:00.000', '2026-11-29 10:05:00.000', 'Email: invalid: c@d'], array_values(array_map(static fn (mixed $v): mixed => is_numeric($v) && !\is_string($v) ? (int) $v : $v, $problems[0])));
+        self::assertSame(['rejected', 2, '2026-11-29 10:00:00', '2026-11-29 10:05:00', 'Email: invalid: c@d'], array_values(array_map(static fn (mixed $v): mixed => is_numeric($v) && !\is_string($v) ? (int) $v : $v, $problems[0])));
         self::assertSame(3, $this->countRows('SELECT count(*) FROM signalbox_send WHERE problem_id IS NOT NULL'));
     }
 

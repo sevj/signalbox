@@ -2,6 +2,66 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
+### Fixed
+- A partner's failure rate (its health check, and the `signalbox.partner.failure_rate` state Flagman reads)
+  counts only what went wrong on the partner's side: network, authentication, server errors and unexpected
+  responses. A call held by a quota no longer counts at all (the partner never got it), and a refused content
+  (`rejected`) or a partner asking to wait (`quota`) no longer counts as a failure: a quota respected and a few
+  invalid emails left the whole suite's health in warning.
+
+### Upgrade notes
+- **Typed columns** (switchyard docs/storage.md): times move from text (`Y-m-d H:i:s.v`) to date columns
+  (switchyard-kit's `utc_datetime_immutable`), to the second; `tags`, `recipients`, `attachments` and
+  `timeline` move from text to `json`; foreign keys tie a message, a file and an answer to their send
+  (`ON DELETE CASCADE`) and a send to its problem (`ON DELETE SET NULL`). `bin/console switchyard:setup` (or
+  `signalbox:setup`) converts an existing install: the `0.7-typed-columns` step first removes the rows the keys
+  would refuse (a message, file or answer of a purged send, a link to a purged problem), then converts the
+  columns with their rows. Run it before the new code serves requests.
+- Breaking for anyone reading the tables directly: times come back without milliseconds, JSON columns cannot
+  be compared with `LIKE` without a cast to text on PostgreSQL and MySQL.
+
+### Added
+- `table_prefix` (`signalbox_` by default): the prefix of the Signalbox tables.
+- The tables are declared for switchyard-kit's `switchyard:setup` (`Signalbox\Log\SignalboxSchema`, tagged
+  `switchyard.schema`), which creates and updates them with every installed product's. Needs switchyard-kit
+  with `Schema\DbalSchemaProvider` (branch `feature/storage`: raise the constraint at release).
+- Quotas: `partners.<client>.limits` (`['60/minute', '10000/day']`), counted before each call. A call over one is
+  held without reaching the partner (logged as `quota` / `held`) and throws `PartnerQuotaReached`, with
+  `retryAt()` and `reason()`. A 429, or a 503 with `Retry-After`, throws `PartnerAskedToWait` or `PartnerBusy`;
+  with `X-RateLimit-Remaining: 0` they block the client until the partner said. All three implement
+  switchyard-contracts' `RetryLaterFailure` (^1.5), so Fluxx waits instead of retrying. Each limit is a Symfony
+  rate limiter `signalbox.<client>.<window>`, tagged `rate_limiter` with `owner: signalbox`, counted in
+  `signalbox.rate_limit.cache_pool`; the health checks warn when that pool is local. Needs `symfony/rate-limiter`.
+- The suite's links (switchyard-contracts' experimental `Link`, drawn by switchyard-kit's yard plan): each client
+  declares that it sends to its partner, each file channel to its partner. A client whose calls go to another
+  product rather than a partner says so with the new `partners.<name>.target`, a link end such as
+  `tollbooth:api:wholesale`. Signalbox tells what went through from its send log: the sends of each client and
+  channel, and, from the cause recorded with each send, what called them (a Fluxx run is counted on its
+  workflow by the kit). `signalbox:client:<name>` and `signalbox:channel:<name>` resolve to their pages.
+
+- A partner's page shows "Create an alert…" when Flagman is installed and the user may create rules: the rule
+  editor opens on the problems of that partner (switchyard-kit's `sy_alert_rule_url()`, needs switchyard-kit 1.4:
+  raise the constraint at release).
+- A home page, the entry of Signalbox (`/switchyard/signalbox`, first item of the menu and the product's home
+  route, instead of the partners list). It says in one large sentence how Signalbox is doing: the open problems
+  with the partners and the critical checks, each with what failed and since when, and one button to the
+  problems; else "All goes out." and the last send that went through. No figures: they stay on the partners
+  screen. It refreshes itself with the live indicator and only links: nothing is done from it.
+
+### Changed
+- The Health page is gone, and so is its menu item: Signalbox's health is its block of the Switchyard suite's
+  general page (`/switchyard#signalbox`, switchyard-kit's `ProductHealthDetailsProviderInterface`), where
+  `/health` leads with a 301. The block counts the partners in its head; a partner's check leads to the
+  partner's page. A partner page keeps its own checks; the home page's checks without a partner and a file
+  partner's expiring access lead to the block.
+
+### Fixed
+
+- `tests/Functional`, declared in phpunit.dist.xml, is kept in the repository: PHPUnit 13 stops on a missing
+  test directory.
+
 ## [0.6.1] - 2026-11-29
 
 ### Fixed

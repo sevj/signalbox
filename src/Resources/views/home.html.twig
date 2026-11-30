@@ -1,0 +1,39 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+
+{# Signalbox's entry point: one sentence on how Signalbox is doing. It only links: every action is on the page
+   of the partner. #}
+{% block title %}{{ 'home.title'|trans }}{% endblock %}
+{% block crumbs %}<span class="here">{{ 'home.crumb'|trans }}</span>{% endblock %}
+
+{% macro time(at) %}{{ at|date(at|date('Y-m-d') == 'now'|date('Y-m-d') ? 'H:i' : 'Y-m-d H:i') }}{% endmacro %}
+
+{% block body %}
+{% import _self as home %}
+<div class="sb-hello-live">{{ sy_live() }}</div>
+
+<div data-refresh-region="home" class="sb-hello {{ status.state }}">
+{{ sy_mark('signalbox', 56) }}
+
+{% if status.state == 'failing' %}
+<h1>{{ 'home.failing.title'|trans({'%count%': status.problems|length}) }}</h1>
+<p class="sb-hello-text">{{ 'home.failing.since'|trans({'%time%': home.time(status.failingSince)}) }}</p>
+<ul class="sb-hello-list">
+{% for problem in status.problems %}
+<li><a href="{{ problem.url }}"><strong>{{ problem.label }}</strong>{% if problem.detail %}<span class="what">{{ problem.detail }}</span>{% endif %}<span class="at">{{ home.time(problem.at) }}</span></a></li>
+{% endfor %}
+</ul>
+<p><a class="sy-btn pri" href="{{ status.screen }}">{{ 'home.failing.see'|trans }} →</a></p>
+
+{% elseif status.state == 'empty' %}
+<h1>{{ 'home.empty.title'|trans }}</h1>
+<p class="sb-hello-text">{{ 'home.empty.text'|trans }}</p>
+
+{% else %}
+{% set last = status.last %}
+<h1>{{ 'home.calm.title'|trans }}</h1>
+<p class="sb-hello-text">{{ 'home.calm.text'|trans }}
+{% if last %}{{ 'home.calm.last'|trans }} <a href="{{ path('signalbox_send', {id: last.id}) }}">{{ last.partner }}</a> {{ 'home.calm.at'|trans({'%time%': home.time(last.at)}) }}{% else %}{{ 'home.calm.nothing_yet'|trans }}{% endif %}</p>
+{% endif %}
+</div>
+{% endblock %}

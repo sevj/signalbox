@@ -6,7 +6,7 @@
 {% block search_placeholder %}{{ 'sends.search'|trans }}{% endblock %}
 {% block body %}
 <div class="sy-head">
-<div><h1>{{ 'sends.title'|trans }}</h1><div class="sub">{{ 'sends.sub'|trans({'%count%': rows|length}) }}</div></div>
+<div><h1>{{ 'sends.title'|trans }}</h1><div class="sub">{{ 'sends.sub'|trans({'%count%': rows|length}) }}{% if page > 1 %} · {{ 'sends.page'|trans({'%page%': page}) }}{% endif %}</div></div>
 </div>
 
 <form class="sy-filters" method="get" action="{{ path('signalbox_sends') }}">
@@ -15,8 +15,7 @@
 {% for channel in channels %}<a class="sy-seg{{ filters.channel == channel ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({channel: channel})) }}">{{ ('channel.' ~ channel)|trans|lower }}</a>{% endfor %}
 </div>
 {% if filters.channel %}<input type="hidden" name="channel" value="{{ filters.channel }}">{% endif %}
-<label class="sy-flt{{ filters.partner ? ' on' : '' }}">{{ 'filter.partner'|trans }} <input type="text" name="partner" value="{{ filters.partner }}" list="sb-partners" size="10" data-autosubmit></label>
-<datalist id="sb-partners">{% for name in partners %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+<label class="sy-flt{{ filters.partner ? ' on' : '' }}">{{ 'filter.partner'|trans }} <select name="partner" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for name in partners %}<option value="{{ name }}"{{ filters.partner == name ? ' selected' : '' }}>{{ name }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.result ? ' on' : '' }}">{{ 'filter.result'|trans }} <select name="result" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for r in results %}<option value="{{ r }}"{{ filters.result == r ? ' selected' : '' }}>{{ ('sends.result.' ~ r)|trans }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.category ? ' on' : '' }}">{{ 'filter.category'|trans }} <select name="category" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for c in categories %}<option value="{{ c.value }}"{{ filters.category == c.value ? ' selected' : '' }}>{{ ('category.' ~ c.value)|trans|lower }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.period != '24h' ? ' on' : '' }}">{{ 'filter.period'|trans }} <select name="period" data-autosubmit>{% for period in periods %}<option value="{{ period }}"{{ filters.period == period ? ' selected' : '' }}>{{ ('filter.periods.' ~ period)|trans }}</option>{% endfor %}</select></label>
@@ -27,7 +26,7 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: 96px 76px 120px minmax(260px, 2fr) 130px 170px 80px 64px minmax(200px, 1.3fr); --min: 1260px">
+<div class="sy-table" role="table" style="--cols: 76px 64px minmax(100px, 0.8fr) minmax(200px, 2fr) 60px 120px 64px 48px minmax(130px, 1fr); --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'filter.partner'|trans }}</span><span role="columnheader">{{ 'sends.col.request'|trans }}</span><span role="columnheader">{{ 'sends.col.status'|trans }}</span><span role="columnheader">{{ 'filter.category'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.attempts'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span></div>
 {% for send in rows %}
 {% set http = send.channel in ['http', 'file'] %}
@@ -49,6 +48,7 @@
 {% endfor %}
 </div>
 </div>
+{% if page > 1 or has_next %}<div class="sy-foot"><span></span><nav class="sy-pages" aria-label="{{ 'sends.pages'|trans }}">{% if page > 1 %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page - 1})) }}" aria-label="{{ 'sends.newer'|trans }}">‹</a>{% else %}<span aria-disabled="true">‹</span>{% endif %}<span aria-current="page">{{ page }}</span>{% if has_next %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page + 1})) }}" aria-label="{{ 'sends.older'|trans }}">›</a>{% else %}<span aria-disabled="true">›</span>{% endif %}</nav></div>{% endif %}
 <div class="sy-facts"><span>{{ 'sends.facts.attempts'|trans|raw }}</span><span>{{ 'sends.facts.retries'|trans }}</span>{% if mask %}<span>{{ 'sends.facts.masked'|trans }}</span>{% endif %}</div>
 </section>
 {% endblock %}

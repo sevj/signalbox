@@ -30,7 +30,40 @@ signalbox:
 public function __construct(private HttpClientInterface $crmClient) {}
 ```
 
-Then `bin/console signalbox:setup` creates the log table.
+Then `bin/console switchyard:setup` creates or updates the tables of every installed Switchyard product,
+Signalbox's included (`--dump-sql` for a migration); `bin/console signalbox:setup` does the same for
+Signalbox alone. The tables live on `connection` (`default`) with `table_prefix` (`signalbox_`) in front of
+their names.
+
+Times are date columns written and read in UTC, to the second; sends within the same second keep their
+order through their id, a UUID v7. Tags, recipients, attachments and a message's timeline are `json`
+columns. A send's message, file and answers go with it when the retention deletes it.
+
+### Its quotas
+
+```yaml
+signalbox:
+  rate_limit:
+    cache_pool: cache.redis      # shared by every server, or each one counts on its own
+  partners:
+    crm:
+      limits: ['60/minute', '10000/day']
+```
+
+Before each call, Signalbox counts it against the client's limits (the syntax of Tollbooth's: `"100/10 seconds"`,
+`"200000/day"`). A call over one is **held**: the partner is not called, the send is logged with the category
+`quota` and the code `held`, and `PartnerQuotaReached` is thrown with `retryAt()`, when it can go, and `reason()`
+(`"crm quota (60/minute)"`). It implements switchyard-contracts' `RetryLaterFailure` (^1.5): Fluxx then waits until
+that time instead of retrying.
+
+The partner's own signals count too. A 429, or a 503 with `Retry-After`, throws `PartnerAskedToWait` or
+`PartnerBusy` (both `RetryLaterFailure`), and blocks the client until then; so does `X-RateLimit-Remaining: 0`
+(or the IETF draft's `RateLimit-Remaining`) until `X-RateLimit-Reset`. The next calls are held without reaching
+the partner.
+
+Each limit is a Symfony rate limiter named `signalbox.<client>.<window>` (`signalbox.crm.minute`), tagged
+`rate_limiter` with `owner: signalbox`: another product lists it (Fluxx's runtime) and only checks it, since
+Signalbox counts the call when it sends. The health checks warn when the counters' pool is local to the machine.
 
 ## Back office
 

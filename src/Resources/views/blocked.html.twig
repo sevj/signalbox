@@ -13,7 +13,7 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: minmax(260px, 1.6fr) 90px minmax(220px, 1.4fr) 140px 90px 130px; --min: 980px">
+<div class="sy-table" role="table" style="--cols: minmax(200px, 1.6fr) 80px minmax(160px, 1.4fr) 120px 70px 110px; --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'blocked.col.address'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'blocked.col.reason'|trans }}</span><span role="columnheader">{{ 'blocked.col.since'|trans }}</span><span role="columnheader" class="r">{{ 'blocked.col.held'|trans }}</span><span role="columnheader"></span></div>
 {% for row in rows %}
 <div class="sy-tr" role="row" data-search-text="{{ row.address }} {{ row.reason }}">

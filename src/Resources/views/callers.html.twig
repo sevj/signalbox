@@ -1,0 +1,31 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% block title %}{{ 'callers.title'|trans }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_home') }}">signalbox</a> <span class="slash">/</span> <span class="here">{{ 'callers.crumb'|trans }}</span>{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ 'callers.title'|trans }}</h1><div class="sub">{{ 'callers.sub'|trans({'%count%': rows|length}) }}</div></div>
+</div>
+
+<section class="sy-panel">
+<div class="sy-table-wrap">
+<div class="sy-table" role="table" style="--cols: minmax(220px, 1.8fr) minmax(150px, 1.2fr) 80px 80px 80px 110px; --min: 0">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'callers.col.caller'|trans }}</span><span role="columnheader">{{ 'callers.col.target'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.sends'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.failures'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.held'|trans }}</span><span role="columnheader">{{ 'callers.col.last'|trans }}</span></div>
+{% for c in rows %}
+<div class="sy-tr" role="row" data-search-text="{{ c.end ?? c.cause ?? '' }} {{ c.target }}">
+<span role="cell"><span class="sy-cell-label">{{ 'callers.col.caller'|trans }}</span>{% if c.end %}{{ sy_link_to(c.end) }}{% elseif c.cause %}{{ sb.cause(c.cause) }}{% else %}<span class="sy-mu">{{ 'callers.none'|trans }}</span>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'callers.col.target'|trans }}</span><a href="{{ path('signalbox_sends', {partner: c.target}) }}">{{ c.target }}</a></span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'callers.col.sends'|trans }}</span>{{ c.sends|sy_number }}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'callers.col.failures'|trans }}</span>{% if c.failures > 0 %}<span style="color: var(--sy-bad)">{{ c.failures|sy_number }}</span>{% else %}<span class="sy-mu">0</span>{% endif %}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'callers.col.held'|trans }}</span>{% if c.held > 0 %}<span style="color: var(--sy-warning, var(--sy-warn))">{{ c.held|sy_number }}</span>{% else %}<span class="sy-mu">0</span>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'callers.col.last'|trans }}</span>{{ sb.ago(c.last) }}</span>
+</div>
+{% else %}
+<div class="sy-empty">{{ 'callers.empty'|trans }}</div>
+{% endfor %}
+</div>
+</div>
+<div class="sy-facts"><span>{{ 'callers.facts.window'|trans }}</span><span>{{ 'callers.facts.held'|trans }}</span></div>
+</section>
+{% endblock %}

@@ -1,5 +1,8 @@
 nav:
-  partners: Partenaires
+  home: Accueil
+  partners: API partenaires
+  outbound: Sortant
+  callers: Appelants
   problems: Problèmes
   sends: Envois
   blocked: Adresses bloquées
@@ -75,10 +78,15 @@ filter:
     7d: 7 jours
 
 partners:
-  title: Partenaires
-  crumb: partenaires
-  search: Filtrer par nom ou adresse
-  sub: '{0} Aucun partenaire configuré|{1} 1 partenaire · %attention% à regarder|]1,Inf[ %count% partenaires · %attention% à regarder'
+  title: API partenaires
+  crumb: api partenaires
+  search: Filtrer par nom, client ou adresse
+  sub: '{0} Aucun client configuré|{1} 1 API, appelée par un client de signalbox.partners · %attention% à regarder|]1,Inf[ %count% API, appelées par les clients de signalbox.partners · %attention% à regarder'
+  client: client %name%
+  kind:
+    partner: partenaire
+    product: API d'un autre produit
+    system: système de l'application
   figures:
     calls: Appels · 1 h
     failures: Échecs · 1 h
@@ -99,6 +107,11 @@ partners:
     retries: 'Signalbox ne relance jamais : l''appelant ou Fluxx décide'
 
 partner:
+  quota:
+    title: Quota
+    blocked: Le partenaire a demandé d'attendre jusqu'à
+    reset: De nouveau possible à
+    held: Retenus · 1 h
   test: Tester la connexion
   renew: Renouveler le jeton
   test_confirm:
@@ -217,7 +230,12 @@ sends:
   crumb: envois
   search: Filtrer par adresse, code ou id de requête
   sub: '{0} Rien ne correspond|{1} Le dernier envoi|]1,Inf[ Les %count% derniers envois'
+  page: page %page%
+  pages: Pages des envois
+  newer: Plus récents
+  older: Plus anciens
   result:
+    held: retenus par le quota
     failed: échecs
     succeeded: réussis
     replayed: rejoués après 401
@@ -268,9 +286,8 @@ send:
   partner: Partenaire
 
 health:
-  crumb: santé
-  sub: '%count% contrôles · %problems% à regarder'
-  none: Rien à contrôler.
+  headline:
+    partners: '{0}aucun partenaire|{1}1 partenaire|]1,Inf[%count% partenaires'
   status:
     ok: ok
     info: info
@@ -292,6 +309,10 @@ health:
     label: cache des jetons
     shared: Partagé entre les workers
     local: 'Local à la machine (%class%) : chaque serveur demande ses propres jetons ; utilisez un pool partagé, ou indiquez signalbox.token_cache_shared: true'
+  limit_cache:
+    label: compteurs des limites
+    shared: Partagés entre les serveurs
+    local: 'Locaux à la machine (%class%) : chaque serveur compte ses appels de son côté, un partenaire peut donc recevoir plus que son quota ; réglez signalbox.rate_limit.cache_pool sur un pool partagé'
 
 summary:
   calls: Appels · 1 h
@@ -312,6 +333,7 @@ alert:
   problem_opened: Un problème s'ouvre
   failure_rate: Taux d'échec d'un partenaire
   credentials: Identifiants d'un partenaire
+  create: Créer une alerte…
   attribute:
     partner: partenaire
     category: catégorie
@@ -434,3 +456,79 @@ outcome:
     succeeded: accepté
     failed: refusé
     partial: refusé en partie
+
+home:
+  title: Accueil
+  crumb: accueil
+  failing:
+    title: '{1}Un problème.|{2}Deux problèmes.|{3}Trois problèmes.|{4}Quatre problèmes.|{5}Cinq problèmes.|]5,Inf[%count% problèmes.'
+    since: Depuis %time%.
+    see: Voir les problèmes
+  calm:
+    title: Tout part.
+    text: Aucun problème avec un partenaire.
+    last: 'Dernier envoi :'
+    at: à %time%.
+    nothing_yet: Rien n'est encore parti.
+  empty:
+    title: Rien à envoyer.
+    text: Aucun partenaire déclaré pour l'instant.
+
+outbound:
+  title: Sortant
+  crumb: sortant
+  sub: '{0} Aucun canal de fichiers configuré|{1} 1 canal de fichiers, de signalbox.files|]1,Inf[ %count% canaux de fichiers, de signalbox.files'
+  files: canal de fichiers %name%
+  answer_within: réponse attendue sous %delay%
+  no_answer: pas de réponse attendue
+  waiting: '{1}1 réponse attendue|]1,Inf[%count% réponses attendues'
+  late: '{1}1 réponse en retard|]1,Inf[%count% réponses en retard'
+  late_hint: 'Le partenaire aurait dû répondre sous %delay% : voir de son côté, ou la source Tollbooth qui reçoit ses réponses.'
+  all_answered: tout est répondu
+  drops: Dépôts
+  drops_hint: 'chaque dépôt et la réponse que Tollbooth a reçue pour lui'
+  orphans: Réponses sans dépôt
+  no_orphan: 'Aucune : chaque réponse reçue correspond à un dépôt.'
+  no_drop: Rien de déposé pour l'instant.
+  empty: Aucun canal de fichiers n'est configuré (signalbox.files).
+  answered_at: répondu à
+  due: attendue avant
+  due_was: était attendue avant
+  facts:
+    window: Dépôts des dernières 24 h
+  col:
+    channel: Canal
+    drops: Dépôts · 24 h
+    failures: Échecs
+    answers: Réponses
+    last: Dernier dépôt
+    problems: Problèmes
+    file: Fichier
+    dropped: Déposé
+    answer: Réponse
+    state: État
+  state:
+    answered: répondu
+    partial: en partie refusé
+    refused: refusé
+    waiting: attendu
+    late: en retard
+    none: déposé
+    failed: échec
+
+callers:
+  title: Appelants
+  crumb: appelants
+  sub: '{0} Rien d''envoyé ces dernières 24 h|{1} 1 appelant ces dernières 24 h|]1,Inf[ %count% appelants ces dernières 24 h'
+  none: aucune cause enregistrée
+  empty: Rien d'envoyé ces dernières 24 h.
+  col:
+    caller: Appelant
+    target: Par
+    sends: Envois
+    failures: Échecs
+    held: Retenus
+    last: Dernier envoi
+  facts:
+    window: Sur les dernières 24 h, les runs d'un workflow ou d'un job comptés ensemble
+    held: retenu = gardé par Signalbox pour respecter le quota du partenaire, jamais envoyé

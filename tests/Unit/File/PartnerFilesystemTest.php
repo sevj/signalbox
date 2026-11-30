@@ -15,7 +15,7 @@ use Signalbox\File\PartnerFilesystem;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Files;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
+use Signalbox\Log\SignalboxSchema;
 
 final class PartnerFilesystemTest extends TestCase
 {
@@ -24,7 +24,7 @@ final class PartnerFilesystemTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
     }
 
     public function testADroppedFileIsLoggedWithItsSizeAndChecksum(): void

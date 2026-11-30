@@ -6,9 +6,11 @@ namespace Signalbox\Health;
 
 use Doctrine\DBAL\Connection;
 use Psr\Cache\CacheItemPoolInterface;
+use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Problems;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Send;
+use Signalbox\Log\Tables;
 
 /**
  * Signalbox's health (design section 10): per partner, its credentials and its failure rate; then the
@@ -29,6 +31,9 @@ final readonly class HealthChecks
         private float $criticalRate = 0.2,
         /** @var array<string, string|null> file partners and the date their credentials expire */
         private array $filePartners = [],
+        /** The pool counting the clients' limits, when a client has some. */
+        private ?CacheItemPoolInterface $limitCache = null,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -48,6 +53,9 @@ final readonly class HealthChecks
             $checks[] = $this->failures($name, $now);
         }
         $checks[] = $this->tokenCache();
+        if (null !== $this->limitCache) {
+            $checks[] = $this->limitCache($this->limitCache);
+        }
 
         return $checks;
     }
@@ -59,10 +67,10 @@ final readonly class HealthChecks
         $since = Problems::time($now->modify('-15 minutes'));
 
         $refused = $this->connection->fetchOne(
-            'SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
+            'SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
             [$partner, $since],
         );
-        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NULL', [$partner]);
+        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send.' WHERE partner = ? AND category IS NULL', [$partner]);
         if (\is_string($refused) && (!\is_string($success) || $success < $refused)) {
             return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.refused', [], $partner);
         }
@@ -98,9 +106,16 @@ final readonly class HealthChecks
 
     private function failures(string $partner, \DateTimeImmutable $now): HealthCheck
     {
+        // The partner's health: a call held by a quota never reached it, and a refused content (rejected) or a
+        // request to wait (quota) is the partner answering as it should. Only what went wrong on its side counts.
+        $failing = [Category::Network, Category::Auth, Category::PartnerFailure, Category::UnexpectedResponse];
         $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?',
-            [$partner, Problems::time($now->modify('-15 minutes'))],
+            \sprintf(
+                'SELECT SUM(CASE WHEN error_code = ? THEN 0 ELSE 1 END) AS calls, SUM(CASE WHEN category IN (%s) THEN 1 ELSE 0 END) AS failed FROM %s WHERE partner = ? AND sent_at >= ?',
+                implode(', ', array_fill(0, \count($failing), '?')),
+                $this->tables->send,
+            ),
+            [Send::HELD, ...array_map(static fn (Category $category): string => $category->value, $failing), $partner, Problems::time($now->modify('-15 minutes'))],
         ) ?: [];
         $calls = is_numeric($counts['calls'] ?? null) ? (int) $counts['calls'] : 0;
         $failed = is_numeric($counts['failed'] ?? null) ? (int) $counts['failed'] : 0;
@@ -118,6 +133,16 @@ final readonly class HealthChecks
             $rate >= $this->warningRate => new HealthCheck($id, 'failures', HealthCheck::WARNING, 'health.failures.high', $parameters, $partner),
             default => new HealthCheck($id, 'failures', HealthCheck::OK, 'health.failures.ok', $parameters, $partner),
         };
+    }
+
+    /**
+     * A pool local to the machine counts each server's calls apart: the partner then gets more than its quota.
+     */
+    private function limitCache(CacheItemPoolInterface $pool): HealthCheck
+    {
+        return 1 === preg_match('/(Filesystem|PhpFiles|Apcu|Array)Adapter$/', $pool::class)
+            ? new HealthCheck('limit_cache', 'limit_cache', HealthCheck::WARNING, 'health.limit_cache.local', ['%class%' => $pool::class])
+            : new HealthCheck('limit_cache', 'limit_cache', HealthCheck::OK, 'health.limit_cache.shared');
     }
 
     private function tokenCache(): HealthCheck

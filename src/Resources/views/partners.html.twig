@@ -19,11 +19,11 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: minmax(200px, 1.3fr) minmax(220px, 1.5fr) 150px 90px 90px 100px 150px; --min: 1060px">
+<div class="sy-table" role="table" style="--cols: minmax(190px, 1.4fr) minmax(170px, 1.2fr) 130px 76px 76px 84px minmax(120px, 1fr); --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'partners.col.partner'|trans }}</span><span role="columnheader">{{ 'partners.col.auth'|trans }}</span><span role="columnheader">{{ 'partners.col.calls'|trans }}</span><span role="columnheader" class="r">{{ 'partners.col.failures'|trans }}</span><span role="columnheader" class="r">p95</span><span role="columnheader" class="r">{{ 'partners.col.problems'|trans }}</span><span role="columnheader">{{ 'partners.col.last_failure'|trans }}</span></div>
 {% for row in rows %}
-<a class="sy-tr{{ row.auth.tone == 'bad' ? ' bad' : (row.auth.tone == 'warning' ? ' warn' : '') }}" role="row" href="{{ path('signalbox_partner', {name: row.name}) }}" data-search-text="{{ row.name }} {{ row.host }}">
-<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'partners.col.partner'|trans }}</span><span class="strong">{{ row.name }}</span><small>{{ row.host }} · {{ ('auth.type.' ~ row.auth_type)|trans }}</small></span>
+<a class="sy-tr{{ row.auth.tone == 'bad' ? ' bad' : (row.auth.tone == 'warning' ? ' warn' : '') }}" role="row" href="{{ path('signalbox_partner', {name: row.name}) }}" data-search-text="{{ row.api.title }} {{ row.name }} {{ row.host }}">
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'partners.col.partner'|trans }}</span><span class="strong">{% if row.api.product %}{{ sy_mark(row.api.product) }} {% endif %}{{ row.api.title }}</span><small>{{ ('partners.kind.' ~ row.api.kind)|trans }} · {{ 'partners.client'|trans({'%name%': row.name}) }} · {{ row.host }}</small></span>
 <span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'partners.col.auth'|trans }}</span>{{ sb.auth(row.auth) }}<small>{{ include('@Signalbox/_auth_detail.html.twig', {auth: row.auth}) }}</small></span>
 <span role="cell"><span class="sy-cell-label">{{ 'partners.col.calls'|trans }}</span>{{ sb.bars(row.sparkline) }}{{ row.calls|sy_number }}</span>
 <span role="cell" class="r"><span class="sy-cell-label">{{ 'partners.col.failures'|trans }}</span>{% if row.rate is null %}<span class="sy-mu">—</span>{% else %}<span{% if row.rate >= 0.2 %} style="color: var(--sy-bad)"{% elseif row.rate >= 0.05 %} style="color: var(--sy-warn)"{% endif %}>{{ row.rate|sy_percent(1) }}</span>{% endif %}</span>

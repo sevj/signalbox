@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard\Suite;
 
 use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\SuiteHealth;
 use Switchyard\Contracts\Partner\PartnerFact;
 use Switchyard\Contracts\Partner\PartnerIssue;
 use Switchyard\Contracts\Partner\PartnerSection;
@@ -116,7 +117,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
             $expiry = $this->expiry($this->expires[$name] ?? null, $now);
             if (null !== $expiry) {
                 $tones[] = $expiry[0];
-                $issues[] = new PartnerIssue($name.' · '.$expiry[1], $expiry[0], $this->urls->generate('signalbox_health'));
+                $issues[] = new PartnerIssue($name.' · '.$expiry[1], $expiry[0], SuiteHealth::url($this->urls));
             }
             foreach ($this->board->problems(['partner' => $name, 'state' => 'open'], $now) as $problem) {
                 $issues[] = $this->issue($problem, $tones);

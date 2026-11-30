@@ -11,6 +11,9 @@ use Signalbox\Error\Category;
  */
 final readonly class Send
 {
+    /** The error code of a send held back before it was sent: by a client's limit, or a partner that asked to wait. */
+    public const string HELD = 'held';
+
     /**
      * @param array<string, string> $tags
      */
@@ -33,6 +36,14 @@ final readonly class Send
         public array $tags = [],
         public ?string $bodyExcerpt = null,
     ) {
+    }
+
+    /**
+     * Held back by one of the client's limits, or because the partner asked to wait: never sent.
+     */
+    public function held(): bool
+    {
+        return Category::Quota === $this->category && self::HELD === $this->errorCode;
     }
 
     public function failed(): bool

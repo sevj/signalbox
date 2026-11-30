@@ -12,7 +12,7 @@ use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Messages;
 use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
+use Signalbox\Log\SignalboxSchema;
 use Signalbox\Message\MailListener;
 use Switchyard\Contracts\Signal\SignalEvent;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -33,7 +33,7 @@ final class MailListenerTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
         $problems = new Problems($this->connection);
         $this->blocked = new BlockedAddresses($this->connection);
         $this->events = new EventDispatcher();

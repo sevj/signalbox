@@ -17,8 +17,10 @@ final readonly class Redactor
 
     /**
      * @param list<string> $patterns shell patterns matched against names, case-insensitively
+     * @param list<string> $paths    the client's declared endpoint templates ("PUT /stock/{sku}", "/contacts/{id}"), relative
+     *                               to its base address: a path that ends like one is that endpoint, whatever its identifiers
      */
-    public function __construct(private array $patterns = self::DEFAULT_PATTERNS)
+    public function __construct(private array $patterns = self::DEFAULT_PATTERNS, private array $paths = [])
     {
     }
 
@@ -65,6 +67,14 @@ final readonly class Redactor
             return '/';
         }
 
+        foreach ($this->paths as $declared) {
+            $template = '/'.ltrim((string) preg_replace('/^[A-Z]+\s+/', '', trim($declared)), '/');
+            $pattern = '#^(.*?)'.preg_replace('#\\\\\{[^/]+?\\\\\}#', '[^/]+', preg_quote($template, '#')).'/?$#';
+            if (1 === preg_match($pattern, $path, $match)) {
+                return rtrim($match[1], '/').$template;
+            }
+        }
+
         $segments = array_map(static function (string $segment): string {
             return match (true) {
                 1 === preg_match('/^\d+$/', $segment) => '{id}',
@@ -72,6 +82,8 @@ final readonly class Redactor
                 // Letters with at least two digits, long enough to be an identifier (p_012, AB-1042, 003Dn00000abcd),
                 // while oauth2, v2 or s3 stay as they are.
                 1 === preg_match('/^(?=(?:.*\d){2})(?=.*[a-z])[\w-]{4,}$/i', $segment) => '{id}',
+                // A code in parts with a digit, like a SKU (ER-NGHT-1K, SKU_7B): parts, not a word.
+                1 === preg_match('/^(?=.*\d)(?=.*[a-z])[a-z0-9]+(?:[-_][a-z0-9]+){2,}$/i', $segment) => '{id}',
                 default => $segment,
             };
         }, explode('/', $path));
