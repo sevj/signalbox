@@ -107,6 +107,11 @@ partners:
     retries: 'Signalbox ne relance jamais : l''appelant ou Fluxx décide'
 
 partner:
+  quota:
+    title: Quota
+    blocked: Le partenaire a demandé d'attendre jusqu'à
+    reset: De nouveau possible à
+    held: Retenus · 1 h
   test: Tester la connexion
   renew: Renouveler le jeton
   test_confirm:

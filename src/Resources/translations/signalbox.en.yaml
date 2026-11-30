@@ -107,6 +107,11 @@ partners:
     retries: 'Signalbox never retries: the caller or Fluxx decides'
 
 partner:
+  quota:
+    title: Quota
+    blocked: The partner asked to wait until
+    reset: Back at
+    held: Held · 1 h
   test: Test the connection
   renew: Renew the token
   test_confirm:

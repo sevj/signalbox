@@ -396,7 +396,7 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
         $services->set(DashboardController::class)
-            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
+            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients'], service(ClientLimits::class)])
             ->public()
             ->tag('controller.service_arguments');
         // The outbound screens: the file channels and their drops, the counterpart of Tollbooth's inbound sources.

@@ -73,6 +73,23 @@
 </div>
 
 <div>
+{% if quota %}
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'partner.quota.title'|trans }}</h2><span class="sy-m sy-mu" style="font-size: 12px">limits</span></div>
+<div class="sb-pad" style="display: flex; flex-direction: column; gap: 14px">
+{% if quota.blocked_until %}<div class="sy-notice warning" style="margin: 0"><span class="sy-dot warning"></span><div>{{ 'partner.quota.blocked'|trans }} {{ sb.clock(quota.blocked_until) }}</div></div>{% endif %}
+{% for u in quota.usage %}
+{% set used = u.limit - u.remaining %}
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px"><span class="sy-m">{{ u.spec }}</span><span class="sy-m">{{ used|sy_number }} / {{ u.limit|sy_number }}</span></div>
+<span class="sy-bar-track{{ u.remaining == 0 ? ' full' : '' }}"><span style="width: {{ u.limit > 0 ? (used / u.limit * 100)|round(1) : 0 }}%"></span></span>
+{% if u.remaining == 0 %}<small class="sy-mu">{{ 'partner.quota.reset'|trans }} {{ sb.clock(u.retryAt) }}</small>{% endif %}
+</div>
+{% endfor %}
+<dl class="sy-kv sb-kv" style="margin: 0"><dt>{{ 'partner.quota.held'|trans }}</dt><dd>{% if quota.held > 0 %}<a href="{{ path('signalbox_sends', {partner: p.name, result: 'held', period: '1h'}) }}">{{ quota.held|sy_number }}</a>{% else %}0{% endif %}</dd></dl>
+</div>
+</section>
+{% endif %}
 <section class="sy-panel">
 <div class="sy-ph"><h2>{{ 'partner.credentials'|trans }}</h2>{{ sb.auth(p.auth) }}</div>
 <div class="sb-pad"><dl class="sy-kv sb-kv">

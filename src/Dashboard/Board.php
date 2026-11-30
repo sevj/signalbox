@@ -203,6 +203,14 @@ final readonly class Board
     }
 
     /**
+     * How many sends to this client Signalbox held for its quota since then.
+     */
+    public function heldSince(string $client, \DateTimeImmutable $since): int
+    {
+        return $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.SendTable::NAME.' WHERE partner = ? AND error_code = ? AND sent_at >= ?', [$client, Send::HELD, Problems::time($since)]));
+    }
+
+    /**
      * The channels and the partners that sent something over the last 7 days, for the sends' filters: no
      * "sms" choice that can only answer nothing.
      *

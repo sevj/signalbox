@@ -9,6 +9,7 @@ use Signalbox\Error\Category;
 use Signalbox\Health\HealthCheck;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Limit\ClientLimits;
 use Signalbox\Log\BlockedAddresses;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -40,6 +41,7 @@ final readonly class DashboardController
         private HomeStatus $home,
         private ?BlockedAddresses $blocked = null,
         private string $maskRecipients = 'viewers',
+        private ?ClientLimits $limits = null,
     ) {
     }
 
@@ -72,6 +74,11 @@ final readonly class DashboardController
 
         return $this->render('partner.html.twig', [
             'partner' => $this->board->partner($name, new \DateTimeImmutable()),
+            'quota' => null === $this->limits || !$this->limits->limited($name) ? null : [
+                'usage' => $this->limits->usage($name),
+                'blocked_until' => $this->limits->blockedUntil($name),
+                'held' => $this->board->heldSince($name, new \DateTimeImmutable('-1 hour')),
+            ],
             'checks' => array_values(array_filter($this->health->all(), static fn (HealthCheck $check): bool => $check->partner === $name)),
             'can_operate' => $this->access->can(Access::OPERATE),
             'done' => $request->query->getString('done'),
