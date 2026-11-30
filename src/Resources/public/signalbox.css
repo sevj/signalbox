@@ -10,7 +10,7 @@
   .sb-kv { margin: 0; grid-template-columns: 130px minmax(0, 1fr) }
 
   /* A cell may shrink below its content, so a long cause or file name ends in an ellipsis instead of widening the table. */
-  .sy-table .sy-tr > [role=cell] { min-width: 0 }
+  .sy-table .sy-tr > [role=cell] { min-width: 0; overflow: hidden; text-overflow: ellipsis }
   .sb-cause { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; white-space: nowrap }
   .sb-cause > span:last-child, .sb-cause > a { overflow: hidden; text-overflow: ellipsis }
   .sb-req b { color: var(--sy-text); font-weight: 600 }
