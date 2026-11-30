@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Tests\Unit\Http;
 
+use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Error\Category;
 use Signalbox\Error\PartnerAskedToWait;
@@ -13,6 +14,9 @@ use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Http\PartnerTransport;
 use Signalbox\Limit\ClientLimits;
 use Signalbox\Limit\Limit;
+use Signalbox\Log\Problems;
+use Signalbox\Log\Schema;
+use Signalbox\Log\Send;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Failure\RetryLaterFailure;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -61,6 +65,17 @@ final class ClientLimitsTest extends TestCase
         self::assertSame(['GET /contacts', 'GET /contacts'], $this->calls, 'the partner got two calls only');
         $send = $this->log->last();
         self::assertSame([Category::Quota, PartnerTransport::HELD, null], [$send->category, $send->errorCode, $send->status], 'the held call is in the log, without a status');
+    }
+
+    public function testAHeldSendOpensNoProblemButA429FromThePartnerDoes(): void
+    {
+        $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
+        (new Schema($connection))->setup();
+        $problems = new Problems($connection);
+        $send = static fn (?int $status, string $code): Send => new Send(bin2hex(random_bytes(8)), 'crm', 'http', 'GET', 'https://crm.example/contacts', '/contacts', $status, Category::Quota, $code, 'crm quota (2/minute)', 0, 1, null, new \DateTimeImmutable());
+
+        self::assertNull($problems->record($send(null, Send::HELD)), 'holding a call is our decision, not a failure of the partner');
+        self::assertNotNull($problems->record($send(429, 'too_many')), 'a 429 the partner answered stays a problem');
     }
 
     public function testAPartnerThatAnswers429WithRetryAfterBlocksTheNextCalls(): void

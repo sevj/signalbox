@@ -39,7 +39,7 @@ final class PartnerTransport implements HttpClientInterface
     private const int CAPTURE = 65536;
     private const int EXCERPT = 16384;
     /** The error code of a send held back before it was sent. */
-    public const string HELD = 'held';
+    public const string HELD = Send::HELD;
 
     public function __construct(
         HttpClientInterface $client,

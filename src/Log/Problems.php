@@ -21,11 +21,12 @@ final readonly class Problems
     }
 
     /**
-     * Adds a failed send to its open problem, opening one when there is none. Returns the problem id.
+     * Adds a failed send to its open problem, opening one when there is none. Returns the problem id. A send held
+     * back by a limit is Signalbox's decision, not a failure of the partner: it opens no problem.
      */
     public function record(Send $send): ?string
     {
-        if (null === $send->category) {
+        if (null === $send->category || $send->held()) {
             return null;
         }
 
