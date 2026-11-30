@@ -6,8 +6,10 @@ namespace Signalbox\Health;
 
 use Doctrine\DBAL\Connection;
 use Psr\Cache\CacheItemPoolInterface;
+use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Problems;
+use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
 
 /**
@@ -104,9 +106,16 @@ final readonly class HealthChecks
 
     private function failures(string $partner, \DateTimeImmutable $now): HealthCheck
     {
+        // The partner's health: a call held by a quota never reached it, and a refused content (rejected) or a
+        // request to wait (quota) is the partner answering as it should. Only what went wrong on its side counts.
+        $failing = [Category::Network, Category::Auth, Category::PartnerFailure, Category::UnexpectedResponse];
         $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?',
-            [$partner, Problems::time($now->modify('-15 minutes'))],
+            \sprintf(
+                'SELECT SUM(CASE WHEN error_code = ? THEN 0 ELSE 1 END) AS calls, SUM(CASE WHEN category IN (%s) THEN 1 ELSE 0 END) AS failed FROM %s WHERE partner = ? AND sent_at >= ?',
+                implode(', ', array_fill(0, \count($failing), '?')),
+                $this->tables->send,
+            ),
+            [Send::HELD, ...array_map(static fn (Category $category): string => $category->value, $failing), $partner, Problems::time($now->modify('-15 minutes'))],
         ) ?: [];
         $calls = is_numeric($counts['calls'] ?? null) ? (int) $counts['calls'] : 0;
         $failed = is_numeric($counts['failed'] ?? null) ? (int) $counts['failed'] : 0;

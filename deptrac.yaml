@@ -60,7 +60,7 @@ deptrac:
     Error: ~
     Log: [Error]
     Http: [Auth, Context, Error, Log]
-    Health: [Http, Log]
+    Health: [Error, Http, Log]
     Signal: [Error, Health, Http, Log]
     Dashboard: [Auth, Error, Health, Http, Log]
     Context: ~

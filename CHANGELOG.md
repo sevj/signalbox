@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- A partner's failure rate (its health check, and the `signalbox.partner.failure_rate` state Flagman reads)
+  counts only what went wrong on the partner's side: network, authentication, server errors and unexpected
+  responses. A call held by a quota no longer counts at all (the partner never got it), and a refused content
+  (`rejected`) or a partner asking to wait (`quota`) no longer counts as a failure: a quota respected and a few
+  invalid emails left the whole suite's health in warning.
+
 ### Upgrade notes
 - **Typed columns** (switchyard docs/storage.md): times move from text (`Y-m-d H:i:s.v`) to date columns
   (switchyard-kit's `utc_datetime_immutable`), to the second; `tags`, `recipients`, `attachments` and
