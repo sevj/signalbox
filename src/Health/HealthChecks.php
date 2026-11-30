@@ -29,6 +29,8 @@ final readonly class HealthChecks
         private float $criticalRate = 0.2,
         /** @var array<string, string|null> file partners and the date their credentials expire */
         private array $filePartners = [],
+        /** The pool counting the clients' limits, when a client has some. */
+        private ?CacheItemPoolInterface $limitCache = null,
     ) {
     }
 
@@ -48,6 +50,9 @@ final readonly class HealthChecks
             $checks[] = $this->failures($name, $now);
         }
         $checks[] = $this->tokenCache();
+        if (null !== $this->limitCache) {
+            $checks[] = $this->limitCache($this->limitCache);
+        }
 
         return $checks;
     }
@@ -118,6 +123,16 @@ final readonly class HealthChecks
             $rate >= $this->warningRate => new HealthCheck($id, 'failures', HealthCheck::WARNING, 'health.failures.high', $parameters, $partner),
             default => new HealthCheck($id, 'failures', HealthCheck::OK, 'health.failures.ok', $parameters, $partner),
         };
+    }
+
+    /**
+     * A pool local to the machine counts each server's calls apart: the partner then gets more than its quota.
+     */
+    private function limitCache(CacheItemPoolInterface $pool): HealthCheck
+    {
+        return 1 === preg_match('/(Filesystem|PhpFiles|Apcu|Array)Adapter$/', $pool::class)
+            ? new HealthCheck('limit_cache', 'limit_cache', HealthCheck::WARNING, 'health.limit_cache.local', ['%class%' => $pool::class])
+            : new HealthCheck('limit_cache', 'limit_cache', HealthCheck::OK, 'health.limit_cache.shared');
     }
 
     private function tokenCache(): HealthCheck

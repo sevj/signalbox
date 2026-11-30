@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Signalbox\Http;
 
 use Signalbox\Error\Category;
+use Signalbox\Error\PartnerAskedToWait;
+use Signalbox\Error\PartnerBusy;
 use Signalbox\Error\PartnerCallFailed;
 use Signalbox\Error\PartnerClientFailed;
 use Signalbox\Error\PartnerRedirectionFailed;
@@ -146,6 +148,14 @@ final class PartnerResponse implements ResponseInterface
         $url = \is_string($url) && '' !== $url ? $url : $this->url;
 
         $args = [$this->partner, $category, $this->method, $url, $status, $message, $code, $attempts, $sendId, $e];
+
+        // The partner said when to come back: the caller waits until then instead of retrying.
+        $retryAt = \is_string($info['retry_at'] ?? null) ? new \DateTimeImmutable($info['retry_at']) : null;
+        if (null !== $retryAt && $e instanceof HttpExceptionInterface && \in_array($status, [429, 503], true)) {
+            $reason = \sprintf('%s asked to wait', $this->partner);
+
+            return (429 === $status ? new PartnerAskedToWait(...$args) : new PartnerBusy(...$args))->withResponse($this)->waitUntil($retryAt, $reason);
+        }
 
         return match (true) {
             !$e instanceof HttpExceptionInterface || null === $status => new PartnerTransportFailed(...$args),

@@ -297,6 +297,10 @@ health:
     label: token cache
     shared: Shared between the workers
     local: 'Local to the machine (%class%): each server asks its own tokens; use a shared pool, or say signalbox.token_cache_shared: true'
+  limit_cache:
+    label: limits' counters
+    shared: Shared between the servers
+    local: 'Local to the machine (%class%): each server counts the calls on its own, so a partner can get more than its quota; set signalbox.rate_limit.cache_pool to a shared pool'
 
 summary:
   calls: Calls · 1 h

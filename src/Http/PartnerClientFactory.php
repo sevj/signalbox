@@ -14,6 +14,7 @@ use Signalbox\Auth\TokenProviderInterface;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
 use Signalbox\Error\ErrorExtractor;
+use Signalbox\Limit\ClientLimits;
 use Signalbox\Log\Redactor;
 use Signalbox\Log\SendLogInterface;
 use Symfony\Component\Lock\LockFactory;
@@ -36,6 +37,7 @@ final class PartnerClientFactory
         private readonly LockFactory $locks,
         private readonly ?SendContext $context = null,
         private readonly ?CurrentCause $cause = null,
+        private readonly ?ClientLimits $limits = null,
     ) {
     }
 
@@ -53,7 +55,7 @@ final class PartnerClientFactory
         $errors = new ErrorExtractor($config['errors']['message'], $config['errors']['code']);
         $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']], $config['paths'] ?? []);
         $transport = fn (?AuthenticatorInterface $auth, ?string $cause = null): PartnerHttpClient => new PartnerHttpClient(
-            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause, $config['base_uri']),
+            new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause, $config['base_uri'], $this->limits),
             $partner,
         );
 

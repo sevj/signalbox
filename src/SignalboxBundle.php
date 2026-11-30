@@ -32,6 +32,8 @@ use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Limit\ClientLimits;
+use Signalbox\Limit\Limit;
 use Signalbox\Log\BlockedAddresses;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Files;
@@ -55,11 +57,14 @@ use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\Mailer\Event\MessageEvent as MailerMessageEvent;
 use Symfony\Component\Notifier\Event\MessageEvent as NotifierMessageEvent;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\CacheStorage;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -69,7 +74,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_l
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, paths?: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, paths?: list<string>, limits: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
@@ -96,6 +101,16 @@ final class SignalboxBundle extends AbstractBundle
                     ->info('Cache pool holding the partners\' tokens. Shared by every worker and server (Redis, database), or each one asks its own tokens.')
                     ->defaultValue('cache.app')
                     ->cannotBeEmpty()
+                ->end()
+                ->arrayNode('rate_limit')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->scalarNode('cache_pool')
+                            ->info('Cache pool counting the calls of the clients\' limits and holding what partners asked. Shared by every server (Redis, database), or each one counts on its own.')
+                            ->defaultValue('cache.app')
+                            ->cannotBeEmpty()
+                        ->end()
+                    ->end()
                 ->end()
                 ->scalarNode('lock_factory')
                     ->info('Lock factory that makes one process at a time renew a partner\'s token.')
@@ -170,6 +185,10 @@ final class SignalboxBundle extends AbstractBundle
                                 ->info('The endpoints the client calls, as templates relative to base_uri ("PUT /stock/{sku}", "/contacts/{id}"): a call is grouped under its endpoint, whatever its identifiers, and its problems with it.')
                                 ->scalarPrototype()->cannotBeEmpty()->end()
                             ->end()
+                            ->arrayNode('limits')
+                                ->info('The partner\'s quotas, respected before each call: "60/minute", "10000/day". A call over one is held, not sent, and says when it can go.')
+                                ->scalarPrototype()->end()
+                            ->end()
                             ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name: its section on the partner page.')
                                 ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
                             ->end()
@@ -222,7 +241,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, rate_limit: array{cache_pool: string}, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -270,6 +289,33 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SendContext::class)->tag('kernel.reset', ['method' => 'reset']);
         $services->set(CurrentCause::class)->args([tagged_iterator('switchyard.cause_provider')]);
 
+        // The clients' limits: one Symfony rate limiter per window, named after the client and tagged so that
+        // other products list it (Fluxx's runtime) and only check it: Signalbox counts the call when it sends.
+        $specs = [];
+        $limiters = [];
+        foreach ($config['partners'] as $name => $partner) {
+            try {
+                $limits = Limit::parseAll($partner['limits']);
+            } catch (\InvalidArgumentException $e) {
+                throw new InvalidConfigurationException(\sprintf('signalbox.partners.%s.limits: %s', $name, $e->getMessage()), 0, $e);
+            }
+            if ([] === $limits) {
+                continue;
+            }
+            $specs[$name] = $partner['limits'];
+            foreach ($limits as $limit) {
+                $limiterName = \sprintf('signalbox.%s.%s', $name, $limit->name);
+                $services->set($limiterName, RateLimiterFactory::class)
+                    ->args([['id' => $limiterName, ...$limit->rateLimiterConfig()], service('signalbox.rate_limit.storage'), service($config['lock_factory'])->nullOnInvalid()])
+                    ->tag('rate_limiter', ['name' => $limiterName, 'owner' => 'signalbox']);
+                $limiters[$name][$limit->name] = service($limiterName);
+            }
+        }
+        if ([] !== $limiters) {
+            $services->set('signalbox.rate_limit.storage', CacheStorage::class)->args([service($config['rate_limit']['cache_pool'])]);
+        }
+        $services->set(ClientLimits::class)->args([$specs, $limiters, service($config['rate_limit']['cache_pool']), service('clock')->nullOnInvalid()]);
+
         $services->set(PartnerClientFactory::class)->args([
             service('http_client'),
             service(SendLogInterface::class),
@@ -277,6 +323,7 @@ final class SignalboxBundle extends AbstractBundle
             service($config['lock_factory']),
             service(SendContext::class),
             service(CurrentCause::class),
+            service(ClientLimits::class),
         ]);
 
         $clients = [];
@@ -306,7 +353,7 @@ final class SignalboxBundle extends AbstractBundle
         }
 
         $services->set(PartnerRegistry::class)->args([$settings, service_locator($clients), service(PartnerClientFactory::class)]);
-        $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache']), 0.05, 0.2, array_map(static fn (array $file): ?string => $file['expires_at'], $config['files'])]);
+        $services->set(HealthChecks::class)->args([$connection, service(PartnerRegistry::class), $config['token_cache_shared'], service($config['token_cache']), 0.05, 0.2, array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']), [] !== $limiters ? service($config['rate_limit']['cache_pool']) : null]);
         $services->set(SignalboxAlertTypes::class)->args([service(PartnerRegistry::class)])->tag('switchyard.alert_type_provider');
         $services->set(SignalboxStates::class)->args([service(HealthChecks::class)])->tag('switchyard.signal_state_provider');
 

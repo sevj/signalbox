@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Added
+- Quotas: `partners.<client>.limits` (`['60/minute', '10000/day']`), counted before each call. A call over one is
+  held without reaching the partner (logged as `quota` / `held`) and throws `PartnerQuotaReached`, with
+  `retryAt()` and `reason()`. A 429, or a 503 with `Retry-After`, throws `PartnerAskedToWait` or `PartnerBusy`;
+  with `X-RateLimit-Remaining: 0` they block the client until the partner said. All three implement
+  switchyard-contracts' `RetryLaterFailure` (^1.5), so Fluxx waits instead of retrying. Each limit is a Symfony
+  rate limiter `signalbox.<client>.<window>`, tagged `rate_limiter` with `owner: signalbox`, counted in
+  `signalbox.rate_limit.cache_pool`; the health checks warn when that pool is local. Needs `symfony/rate-limiter`.
 - The suite's links (switchyard-contracts' experimental `Link`, drawn by switchyard-kit's yard plan): each client
   declares that it sends to its partner, each file channel to its partner. A client whose calls go to another
   product rather than a partner says so with the new `partners.<name>.target`, a link end such as

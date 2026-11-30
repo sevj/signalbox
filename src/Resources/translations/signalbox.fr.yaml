@@ -297,6 +297,10 @@ health:
     label: cache des jetons
     shared: Partagé entre les workers
     local: 'Local à la machine (%class%) : chaque serveur demande ses propres jetons ; utilisez un pool partagé, ou indiquez signalbox.token_cache_shared: true'
+  limit_cache:
+    label: compteurs des limites
+    shared: Partagés entre les serveurs
+    local: 'Locaux à la machine (%class%) : chaque serveur compte ses appels de son côté, un partenaire peut donc recevoir plus que son quota ; réglez signalbox.rate_limit.cache_pool sur un pool partagé'
 
 summary:
   calls: Appels · 1 h

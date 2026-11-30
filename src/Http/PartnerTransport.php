@@ -9,7 +9,9 @@ use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
 use Signalbox\Error\Category;
 use Signalbox\Error\ErrorExtractor;
+use Signalbox\Error\PartnerQuotaReached;
 use Signalbox\Error\PartnerTransportFailed;
+use Signalbox\Limit\ClientLimits;
 use Signalbox\Log\Redactor;
 use Signalbox\Log\Send;
 use Signalbox\Log\SendLogInterface;
@@ -36,6 +38,8 @@ final class PartnerTransport implements HttpClientInterface
     /** Error bodies are read up to this size to find the partner's message. */
     private const int CAPTURE = 65536;
     private const int EXCERPT = 16384;
+    /** The error code of a send held back before it was sent. */
+    public const string HELD = 'held';
 
     public function __construct(
         HttpClientInterface $client,
@@ -50,6 +54,7 @@ final class PartnerTransport implements HttpClientInterface
         private readonly ?CurrentCause $cause = null,
         private readonly ?string $fixedCause = null,
         private readonly ?string $baseUri = null,
+        private readonly ?ClientLimits $limits = null,
     ) {
         $this->client = $client;
     }
@@ -92,6 +97,15 @@ final class PartnerTransport implements HttpClientInterface
             $headers = \is_array($options['headers'] ?? null) ? $options['headers'] : [];
             $headers[$this->requestIdHeader] = $call->requestId;
             $options['headers'] = $headers;
+        }
+
+        // A limit reached, or a partner that asked to wait: the call is held, the partner is not called. Token
+        // requests have their own cause and are never held: the call they serve was counted.
+        $hold = null === $this->fixedCause ? $this->limits?->acquire($this->partner) : null;
+        if (null !== $hold) {
+            $sendId = $this->record($call, $this->absolute($url), null, Category::Quota, $hold->reason, self::HELD, null);
+
+            throw (new PartnerQuotaReached($this->partner, Category::Quota, $method, $this->absolute($url), null, $hold->reason, self::HELD, 0, $sendId))->waitUntil($hold->retryAt, $hold->reason);
         }
 
         $sent = $options;
@@ -174,6 +188,7 @@ final class PartnerTransport implements HttpClientInterface
         $status = null;
         $message = null;
         $code = null;
+        $retryAt = null;
 
         if (null !== $error) {
             $category = Category::Network;
@@ -181,6 +196,10 @@ final class PartnerTransport implements HttpClientInterface
         } else {
             $status = $context->getStatusCode();
             $category = Category::fromStatus($status);
+            // What the partner says of its own limits: a 429 or 503 with a time, or no call left.
+            if (null !== $this->limits && null === $this->fixedCause) {
+                $retryAt = $this->limits->learn($this->partner, $status, $context->getHeaders());
+            }
             if (null !== $category) {
                 $types = $context->getHeaders()['content-type'] ?? null;
                 $type = \is_array($types) && \is_string($types[0] ?? null) ? $types[0] : null;
@@ -204,6 +223,7 @@ final class PartnerTransport implements HttpClientInterface
             'message' => $message,
             'code' => $code,
             'attempts' => $call->attempts,
+            'retry_at' => $retryAt?->format(\DATE_ATOM),
         ]);
     }
 
