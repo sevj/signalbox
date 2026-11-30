@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- The suite's links (switchyard-contracts' experimental `Link`, drawn by switchyard-kit's yard plan): each client
+  declares that it sends to its partner, each file channel to its partner. A client whose calls go to another
+  product rather than a partner says so with the new `partners.<name>.target`, a link end such as
+  `tollbooth:api:wholesale`. Signalbox tells what went through from its send log: the sends of each client and
+  channel, and, from the cause recorded with each send, what called them (a Fluxx run is counted on its
+  workflow by the kit). `signalbox:client:<name>` and `signalbox:channel:<name>` resolve to their pages.
 
 - A partner's page shows "Create an alert…" when Flagman is installed and the user may create rules: the rule
   editor opens on the problems of that partner (switchyard-kit's `sy_alert_rule_url()`, needs switchyard-kit 1.4:
@@ -12,6 +18,13 @@
   with the partners and the critical checks, each with what failed and since when, and one button to the
   problems; else "All goes out." and the last send that went through. No figures: they stay on the partners
   screen. It refreshes itself with the live indicator and only links: nothing is done from it.
+
+### Changed
+- The Health page is gone, and so is its menu item: Signalbox's health is its block of the Switchyard suite's
+  general page (`/switchyard#signalbox`, switchyard-kit's `ProductHealthDetailsProviderInterface`), where
+  `/health` leads with a 301. The block counts the partners in its head; a partner's check leads to the
+  partner's page. A partner page keeps its own checks; the home page's checks without a partner and a file
+  partner's expiring access lead to the block.
 
 ### Fixed
 

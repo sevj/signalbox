@@ -18,6 +18,8 @@ use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
+use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
+use Signalbox\Dashboard\Suite\SignalboxLinks;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
 use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
 use Signalbox\Dashboard\Suite\SignalboxProduct;
@@ -46,7 +48,9 @@ use Signalbox\Message\NotifierListener;
 use Signalbox\Outcome\OutcomeListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
+use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
+use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -64,7 +68,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_l
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
@@ -156,6 +160,11 @@ final class SignalboxBundle extends AbstractBundle
                             ->arrayNode('headers')->useAttributeAsKey('name')->scalarPrototype()->end()->end()
                             ->scalarNode('request_id_header')->defaultValue('X-Request-Id')->end()
                             ->scalarNode('health_path')->defaultNull()->info('A path "Test the connection" calls with GET, after renewing the token.')->end()
+                            ->scalarNode('target')
+                                ->defaultNull()
+                                ->info('Where the calls go when it is not a partner, as a link end of the suite\'s yard plan: another product\'s API such as "tollbooth:api:wholesale", or a host system "system:erp".')
+                                ->validate()->ifTrue(static fn (mixed $end): bool => !\is_string($end) || 1 !== preg_match('/^([a-z][a-z0-9_]*:[a-z][a-z0-9_]*:.+|(partner|system|product):[a-z][a-z0-9_-]*)$/', $end))->thenInvalid('%s is not a link end: "product:type:id", "system:key" or "partner:key".')->end()
+                            ->end()
                             ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name: its section on the partner page.')
                                 ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
                             ->end()
@@ -296,6 +305,22 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxAlertTypes::class)->args([service(PartnerRegistry::class)])->tag('switchyard.alert_type_provider');
         $services->set(SignalboxStates::class)->args([service(HealthChecks::class)])->tag('switchyard.signal_state_provider');
 
+        if (interface_exists(LinkProviderInterface::class)) {
+            $linkClients = [];
+            foreach ($config['partners'] as $name => $partner) {
+                $linkClients[$name] = ['partner' => $partner['partner_key'] ?? $name, 'target' => $partner['target'] ?? null];
+            }
+            $services->set(SignalboxLinks::class)
+                ->args([
+                    $linkClients,
+                    $fileKeys,
+                    $connection,
+                    service('logger')->nullOnInvalid(),
+                ])
+                ->tag('switchyard.link_provider')
+                ->tag('switchyard.link_activity_provider');
+        }
+
         if (!$builder->getParameter(self::DASHBOARD)) {
             return;
         }
@@ -310,12 +335,16 @@ final class SignalboxBundle extends AbstractBundle
             ->tag('controller.service_arguments');
 
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
-        $services->set(SignalboxNavigation::class)->args([$connection, service(HealthChecks::class)])->tag('switchyard.navigation');
+        $services->set(SignalboxNavigation::class)->args([$connection])->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
+        // Signalbox's block of the suite's general page, where its health page went.
+        if (interface_exists(ProductHealthDetailsProviderInterface::class)) {
+            $services->set(SignalboxHealthDetails::class)->args([service(PartnerRegistry::class), service('translator'), $config['files']])->tag('switchyard.health_details');
+        }
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
-        $services->set(SignalboxReferences::class)->args([service('router')])->tag('switchyard.reference_resolver');
+        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files'])])->tag('switchyard.reference_resolver');
         $services->set(SignalboxPartnerSection::class)->args([
             service(Board::class),
             service('router'),

@@ -269,9 +269,8 @@ send:
   partner: Partenaire
 
 health:
-  crumb: santé
-  sub: '%count% contrôles · %problems% à regarder'
-  none: Rien à contrôler.
+  headline:
+    partners: '{0}aucun partenaire|{1}1 partenaire|]1,Inf[%count% partenaires'
   status:
     ok: ok
     info: info

@@ -203,14 +203,13 @@ final readonly class DashboardController
         return new RedirectResponse($this->urls->generate('signalbox_blocked', ['done' => 'unblocked']));
     }
 
+    /**
+     * The health page moved to Signalbox's block of the suite's general page.
+     */
     #[Route('/health', name: 'signalbox_health', methods: ['GET'])]
-    public function health(): Response
+    public function health(): RedirectResponse
     {
-        $this->access->require(Access::VIEW);
-        $checks = $this->health->all();
-        usort($checks, static fn (HealthCheck $a, HealthCheck $b): int => $b->severity() <=> $a->severity());
-
-        return $this->render('health.html.twig', ['checks' => $checks]);
+        return new RedirectResponse(SuiteHealth::url($this->urls), 301);
     }
 
     private function act(Request $request, string $name, string $action, string $done, \Closure $work): RedirectResponse
