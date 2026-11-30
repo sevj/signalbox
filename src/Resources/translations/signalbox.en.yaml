@@ -284,6 +284,8 @@ send:
   no_cause: Nothing known caused it.
   tags: Tags
   partner: Partner
+  label:
+    held: held
 
 health:
   headline:

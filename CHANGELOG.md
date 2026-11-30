@@ -12,6 +12,14 @@
   column: nothing to run on the database. Answers that came later and were matched to a send are not listed:
   they belong to their send, not to its cause.
 
+### Changed
+- A send linked from another product's page (`signalbox:send:<id>`) is named after what it was instead of its
+  short id: the partner, then the method and endpoint of a call or a file operation (`loopline · PUT
+  /stock/{sku} · 200`), or the channel and the template of a mail (`brevo · mail · invoice`), then its HTTP
+  status, "held" when a quota kept it back, or the failure's category. The endpoint is the one the sends list
+  shows, already redacted; a recipient, a subject or a body never appears. Each name is one read of the send by
+  its key; a send purged by the retention keeps its link under its short id.
+
 ## [1.0.0] - 2026-11-30
 
 ### Fixed

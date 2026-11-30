@@ -441,7 +441,7 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
-        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files'])])->tag('switchyard.reference_resolver');
+        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->tag('switchyard.reference_resolver');
         $services->set(SignalboxPartnerSection::class)->args([
             service(Board::class),
             service('router'),
@@ -450,7 +450,7 @@ final class SignalboxBundle extends AbstractBundle
             $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
         ])->tag('switchyard.partner_section_provider');
-        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class]);
+        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class, SignalboxReferences::class]);
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');
