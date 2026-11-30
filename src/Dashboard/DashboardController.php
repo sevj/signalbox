@@ -24,7 +24,8 @@ use Twig\Environment;
  */
 final readonly class DashboardController
 {
-    private const array RESULTS = ['failed', 'succeeded', 'replayed'];
+    private const array RESULTS = ['failed', 'succeeded', 'replayed', 'held'];
+    private const int SENDS_PAGE = 100;
     private const array PERIODS = ['1h', '24h', '7d'];
     private const array CHANNELS = ['http', 'mail', 'sms', 'chat', 'file'];
 
@@ -140,14 +141,21 @@ final readonly class DashboardController
             'period' => $this->choice($request, 'period', self::PERIODS) ?? '24h',
         ];
 
+        $page = max(1, $request->query->getInt('page', 1));
+        // One more than a page, to know whether a next page exists.
+        $rows = $this->board->sends($filters, self::SENDS_PAGE + 1, ($page - 1) * self::SENDS_PAGE);
+        $choices = $this->board->sendChoices();
+
         return $this->render('sends.html.twig', [
-            'rows' => $this->board->sends($filters),
+            'rows' => \array_slice($rows, 0, self::SENDS_PAGE),
+            'page' => $page,
+            'has_next' => \count($rows) > self::SENDS_PAGE,
             'filters' => $filters,
-            'partners' => $this->partners->names(),
+            'partners' => array_values(array_unique([...$choices['partners'], ...$this->partners->names()])),
             'categories' => Category::cases(),
             'results' => self::RESULTS,
             'periods' => self::PERIODS,
-            'channels' => self::CHANNELS,
+            'channels' => array_values(array_intersect(self::CHANNELS, [...$choices['channels'], ...(null !== $filters['channel'] ? [$filters['channel']] : [])])),
             'mask' => $this->mask(),
         ]);
     }

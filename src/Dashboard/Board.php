@@ -14,6 +14,7 @@ use Signalbox\Log\MessageTable;
 use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
 use Signalbox\Log\ProblemTable;
+use Signalbox\Log\Send;
 use Signalbox\Log\SendTable;
 
 /**
@@ -189,16 +190,33 @@ final readonly class Board
      *
      * @return list<array<string, mixed>>
      */
-    public function sends(array $filters, int $limit = self::PAGE): array
+    public function sends(array $filters, int $limit = self::PAGE, int $offset = 0): array
     {
         $query = $this->connection->createQueryBuilder()
             ->select('s.*', 'm.recipients AS message_recipients', 'm.subject AS message_subject', 'm.status AS message_status')
             ->from(SendTable::NAME, 's')
             ->leftJoin('s', MessageTable::NAME, 'm', 'm.send_id = s.id');
         $this->filterSends($query, $filters);
-        $query->orderBy('s.sent_at', 'DESC')->setMaxResults($limit);
+        $query->orderBy('s.sent_at', 'DESC')->setMaxResults($limit)->setFirstResult(max(0, $offset));
 
         return array_map(fn (array $send): array => $this->sendRow($send), $query->executeQuery()->fetchAllAssociative());
+    }
+
+    /**
+     * The channels and the partners that sent something over the last 7 days, for the sends' filters: no
+     * "sms" choice that can only answer nothing.
+     *
+     * @return array{channels: list<string>, partners: list<string>}
+     */
+    public function sendChoices(): array
+    {
+        $since = Problems::time(new \DateTimeImmutable('-7 days'));
+        $column = fn (string $name): array => array_values(array_filter(
+            array_map(static fn (mixed $value): string => \is_string($value) ? $value : '', $this->connection->fetchFirstColumn('SELECT DISTINCT '.$name.' FROM '.SendTable::NAME.' WHERE sent_at >= ? ORDER BY '.$name, [$since])),
+            static fn (string $value): bool => '' !== $value,
+        ));
+
+        return ['channels' => $column('channel'), 'partners' => $column('partner')];
     }
 
     /**
@@ -404,7 +422,9 @@ final readonly class Board
         }
 
         match ($filters['result'] ?? null) {
-            'failed' => $query->andWhere('s.category IS NOT NULL'),
+            // A send held for the partner's quota never left: not a failure, a result of its own.
+            'failed' => $query->andWhere('s.category IS NOT NULL')->andWhere('(s.error_code IS NULL OR s.error_code <> :held)')->setParameter('held', Send::HELD),
+            'held' => $query->andWhere('s.error_code = :held')->setParameter('held', Send::HELD),
             'succeeded' => $query->andWhere('s.category IS NULL'),
             'replayed' => $query->andWhere('s.attempts > 1'),
             default => null,

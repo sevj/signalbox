@@ -225,7 +225,12 @@ sends:
   crumb: envois
   search: Filtrer par adresse, code ou id de requête
   sub: '{0} Rien ne correspond|{1} Le dernier envoi|]1,Inf[ Les %count% derniers envois'
+  page: page %page%
+  pages: Pages des envois
+  newer: Plus récents
+  older: Plus anciens
   result:
+    held: retenus par le quota
     failed: échecs
     succeeded: réussis
     replayed: rejoués après 401
