@@ -8,7 +8,7 @@ use Doctrine\DBAL\Connection;
 use Psr\Cache\CacheItemPoolInterface;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Problems;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 
 /**
  * Signalbox's health (design section 10): per partner, its credentials and its failure rate; then the
@@ -31,6 +31,7 @@ final readonly class HealthChecks
         private array $filePartners = [],
         /** The pool counting the clients' limits, when a client has some. */
         private ?CacheItemPoolInterface $limitCache = null,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -64,10 +65,10 @@ final readonly class HealthChecks
         $since = Problems::time($now->modify('-15 minutes'));
 
         $refused = $this->connection->fetchOne(
-            'SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
+            'SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
             [$partner, $since],
         );
-        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NULL', [$partner]);
+        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send.' WHERE partner = ? AND category IS NULL', [$partner]);
         if (\is_string($refused) && (!\is_string($success) || $success < $refused)) {
             return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.refused', [], $partner);
         }
@@ -104,7 +105,7 @@ final readonly class HealthChecks
     private function failures(string $partner, \DateTimeImmutable $now): HealthCheck
     {
         $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?',
+            'SELECT COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?',
             [$partner, Problems::time($now->modify('-15 minutes'))],
         ) ?: [];
         $calls = is_numeric($counts['calls'] ?? null) ? (int) $counts['calls'] : 0;

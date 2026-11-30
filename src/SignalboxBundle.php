@@ -47,8 +47,9 @@ use Signalbox\Log\Outcomes;
 use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Redactor;
-use Signalbox\Log\Schema;
 use Signalbox\Log\SendLogInterface;
+use Signalbox\Log\SignalboxSchema;
+use Signalbox\Log\Tables;
 use Signalbox\Message\MailListener;
 use Signalbox\Message\NotifierListener;
 use Signalbox\Outcome\OutcomeListener;
@@ -63,6 +64,7 @@ use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ServicesConfigurator;
 use Symfony\Component\HttpKernel\Bundle\AbstractBundle;
 use Symfony\Component\Mailer\Event\MessageEvent as MailerMessageEvent;
 use Symfony\Component\Notifier\Event\MessageEvent as NotifierMessageEvent;
@@ -98,6 +100,11 @@ final class SignalboxBundle extends AbstractBundle
                 ->scalarNode('connection')
                     ->info('Doctrine DBAL connection name ("default"…) or service id that holds the Signalbox tables.')
                     ->defaultValue('default')
+                    ->cannotBeEmpty()
+                ->end()
+                ->scalarNode('table_prefix')
+                    ->info('Prefix of the Signalbox tables.')
+                    ->defaultValue('signalbox_')
                     ->cannotBeEmpty()
                 ->end()
                 ->scalarNode('token_cache')
@@ -249,13 +256,14 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, rate_limit: array{cache_pool: string}, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, answer_within: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, table_prefix: string, token_cache: string, rate_limit: array{cache_pool: string}, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, answer_within: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
         $services = $container->services();
         $connection = service(str_contains($config['connection'], '.') ? $config['connection'] : 'doctrine.dbal.'.$config['connection'].'_connection');
 
+        $services->set(Tables::class)->args([$config['table_prefix']]);
         $services->set(Problems::class)->args([$connection]);
         $services->set(ProblemOpened::class)->args([service('event_dispatcher')->nullOnInvalid()]);
         $services->set(DbalSendLog::class)->args([$connection, service(Problems::class), service(ProblemOpened::class)]);
@@ -291,8 +299,8 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(MaintainCommand::class)->args([service(Maintenance::class)])->autoconfigure();
         $services->alias(SendLogInterface::class, DbalSendLog::class);
         $services->set(FlushSendLog::class)->args([service(SendLogInterface::class)])->tag('kernel.event_subscriber');
-        $services->set(Schema::class)->args([$connection]);
-        $services->set(SetupCommand::class)->args([service(Schema::class)])->autoconfigure();
+        $services->set(SignalboxSchema::class)->args([$connection, service(Tables::class)])->tag('switchyard.schema');
+        $services->set(SetupCommand::class)->args([service(SignalboxSchema::class)])->autoconfigure();
 
         $services->set(SendContext::class)->tag('kernel.reset', ['method' => 'reset']);
         $services->set(CurrentCause::class)->args([tagged_iterator('switchyard.cause_provider')]);
@@ -381,6 +389,11 @@ final class SignalboxBundle extends AbstractBundle
                 ->tag('switchyard.link_activity_provider');
         }
 
+        self::withTables($services, [Problems::class, DbalSendLog::class, Messages::class, Files::class, BlockedAddresses::class, Outcomes::class, Maintenance::class, HealthChecks::class]);
+        if (interface_exists(LinkProviderInterface::class)) {
+            self::withTables($services, [SignalboxLinks::class]);
+        }
+
         if (!$builder->getParameter(self::DASHBOARD)) {
             return;
         }
@@ -429,9 +442,22 @@ final class SignalboxBundle extends AbstractBundle
             $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
         ])->tag('switchyard.partner_section_provider');
+        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class]);
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');
+        }
+    }
+
+    /**
+     * The table names after `table_prefix`, for the services that read or write the tables.
+     *
+     * @param list<class-string> $ids
+     */
+    private static function withTables(ServicesConfigurator $services, array $ids): void
+    {
+        foreach ($ids as $id) {
+            $services->get($id)->arg('$tables', service(Tables::class));
         }
     }
 

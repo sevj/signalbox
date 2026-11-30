@@ -18,7 +18,7 @@ final readonly class BlockedAddresses
     public const string COMPLAINT = 'complaint';
     public const string OPERATOR = 'operator';
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private readonly Tables $tables = new Tables())
     {
     }
 
@@ -35,7 +35,7 @@ final readonly class BlockedAddresses
 
         $normalized = array_map(self::normalize(...), $addresses);
         $found = $this->connection->fetchFirstColumn(
-            'SELECT address FROM '.MessageTable::BLOCKED.' WHERE address IN ('.implode(', ', array_fill(0, \count($normalized), '?')).')',
+            'SELECT address FROM '.$this->tables->blocked.' WHERE address IN ('.implode(', ', array_fill(0, \count($normalized), '?')).')',
             $normalized,
         );
 
@@ -45,11 +45,11 @@ final readonly class BlockedAddresses
     public function block(string $address, string $channel, string $reason, ?string $detail = null, ?string $by = null, ?string $sendId = null): void
     {
         $address = self::normalize($address);
-        if (false !== $this->connection->fetchOne('SELECT 1 FROM '.MessageTable::BLOCKED.' WHERE address = ?', [$address])) {
+        if (false !== $this->connection->fetchOne('SELECT 1 FROM '.$this->tables->blocked.' WHERE address = ?', [$address])) {
             return;
         }
 
-        $this->connection->insert(MessageTable::BLOCKED, [
+        $this->connection->insert($this->tables->blocked, [
             'address' => $address,
             'channel' => $channel,
             'reason' => $reason,
@@ -63,7 +63,7 @@ final readonly class BlockedAddresses
 
     public function unblock(string $address): bool
     {
-        return (int) $this->connection->delete(MessageTable::BLOCKED, ['address' => self::normalize($address)]) > 0;
+        return (int) $this->connection->delete($this->tables->blocked, ['address' => self::normalize($address)]) > 0;
     }
 
     /**
@@ -72,7 +72,7 @@ final readonly class BlockedAddresses
     public function held(array $addresses, string $sendId): void
     {
         foreach ($addresses as $address) {
-            $this->connection->executeStatement('UPDATE '.MessageTable::BLOCKED.' SET held = held + 1, last_send_id = ? WHERE address = ?', [$sendId, self::normalize($address)]);
+            $this->connection->executeStatement('UPDATE '.$this->tables->blocked.' SET held = held + 1, last_send_id = ? WHERE address = ?', [$sendId, self::normalize($address)]);
         }
     }
 
@@ -81,7 +81,7 @@ final readonly class BlockedAddresses
      */
     public function all(): array
     {
-        return $this->connection->fetchAllAssociative('SELECT * FROM '.MessageTable::BLOCKED.' ORDER BY blocked_at DESC');
+        return $this->connection->fetchAllAssociative('SELECT * FROM '.$this->tables->blocked.' ORDER BY blocked_at DESC');
     }
 
     public static function normalize(string $address): string

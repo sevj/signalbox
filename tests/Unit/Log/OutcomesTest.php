@@ -17,8 +17,8 @@ use Signalbox\Log\Messages;
 use Signalbox\Log\Outcomes;
 use Signalbox\Log\ProblemOpened;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Switchyard\Contracts\Outcome\DeferredOutcome;
 use Switchyard\Contracts\Outcome\OutcomeKind;
 use Switchyard\Contracts\Outcome\OutcomeStatus;
@@ -37,7 +37,7 @@ final class OutcomesTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
         $events = new EventDispatcher();
         $events->addListener(SignalEvent::class, function (SignalEvent $signal): void {
             $this->signals[] = $signal;

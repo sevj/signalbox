@@ -7,7 +7,7 @@ namespace Signalbox\Dashboard\Suite;
 use Doctrine\DBAL\Connection;
 use Psr\Log\LoggerInterface;
 use Signalbox\Log\Problems;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 use Switchyard\Contracts\Link\Link;
 use Switchyard\Contracts\Link\LinkActivity;
 use Switchyard\Contracts\Link\LinkActivityProviderInterface;
@@ -36,6 +36,7 @@ final readonly class SignalboxLinks implements LinkProviderInterface, LinkActivi
         private array $files,
         private ?Connection $connection = null,
         private ?LoggerInterface $logger = null,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -57,7 +58,7 @@ final readonly class SignalboxLinks implements LinkProviderInterface, LinkActivi
 
         try {
             $rows = $this->connection->fetchAllAssociative(
-                'SELECT channel, partner, cause, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, MAX(sent_at) AS last_at, MAX(CASE WHEN category IS NULL THEN NULL ELSE sent_at END) AS last_failed_at FROM '.SendTable::NAME." WHERE sent_at >= ? AND channel IN ('http', 'file') GROUP BY channel, partner, cause",
+                'SELECT channel, partner, cause, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, MAX(sent_at) AS last_at, MAX(CASE WHEN category IS NULL THEN NULL ELSE sent_at END) AS last_failed_at FROM '.$this->tables->send." WHERE sent_at >= ? AND channel IN ('http', 'file') GROUP BY channel, partner, cause",
                 [Problems::time($since)],
             );
         } catch (\Throwable $exception) {
@@ -136,11 +137,6 @@ final readonly class SignalboxLinks implements LinkProviderInterface, LinkActivi
 
     private static function time(mixed $time): ?\DateTimeImmutable
     {
-        if (!\is_string($time) || '' === $time) {
-            return null;
-        }
-        $parsed = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', $time, new \DateTimeZone('UTC'));
-
-        return false === $parsed ? null : $parsed;
+        return Problems::parse($time);
     }
 }

@@ -11,8 +11,8 @@ use Signalbox\Dashboard\Callers;
 use Signalbox\Error\Category;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Switchyard\Contracts\Link\LinkEnd;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Kit\Link\LinkCauseResolverInterface;
@@ -25,7 +25,7 @@ final class CallersTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
         $this->log = new DbalSendLog($this->connection, new Problems($this->connection));
     }
 

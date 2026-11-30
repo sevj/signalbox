@@ -6,8 +6,7 @@ namespace Signalbox\Dashboard\Suite;
 
 use Doctrine\DBAL\Connection;
 use Signalbox\Dashboard\Outbound;
-use Signalbox\Log\MessageTable;
-use Signalbox\Log\ProblemTable;
+use Signalbox\Log\Tables;
 use Switchyard\Kit\Navigation\NavigationProviderInterface;
 use Switchyard\Kit\Navigation\NavItem;
 use Switchyard\Kit\Navigation\NavSection;
@@ -26,6 +25,7 @@ final readonly class SignalboxNavigation implements NavigationProviderInterface
         private Connection $connection,
         private ?Outbound $outbound = null,
         private bool $messageChannels = true,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -37,9 +37,9 @@ final readonly class SignalboxNavigation implements NavigationProviderInterface
     public function sections(): array
     {
         try {
-            $open = $this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE open_key IS NOT NULL');
+            $open = $this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE open_key IS NOT NULL');
             $open = is_numeric($open) ? (int) $open : 0;
-            $blocked = $this->connection->fetchOne('SELECT COUNT(*) FROM '.MessageTable::BLOCKED);
+            $blocked = $this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->blocked);
             $blocked = is_numeric($blocked) ? (int) $blocked : 0;
             $late = $this->outbound?->late(new \DateTimeImmutable()) ?? 0;
         } catch (\Throwable) {

@@ -9,7 +9,7 @@ use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
 use Signalbox\Log\BlockedAddresses;
-use Signalbox\Log\Schema;
+use Signalbox\Log\SignalboxSchema;
 
 final class SignalboxNavigationTest extends TestCase
 {
@@ -18,7 +18,7 @@ final class SignalboxNavigationTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
     }
 
     public function testTheBlockedAddressesHideWithoutMailOrSms(): void

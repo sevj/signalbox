@@ -2,7 +2,22 @@
 
 ## [Unreleased]
 
+### Upgrade notes
+- **Typed columns** (switchyard docs/storage.md): times move from text (`Y-m-d H:i:s.v`) to date columns
+  (switchyard-kit's `utc_datetime_immutable`), to the second; `tags`, `recipients`, `attachments` and
+  `timeline` move from text to `json`; foreign keys tie a message, a file and an answer to their send
+  (`ON DELETE CASCADE`) and a send to its problem (`ON DELETE SET NULL`). `bin/console switchyard:setup` (or
+  `signalbox:setup`) converts an existing install: the `0.7-typed-columns` step first removes the rows the keys
+  would refuse (a message, file or answer of a purged send, a link to a purged problem), then converts the
+  columns with their rows. Run it before the new code serves requests.
+- Breaking for anyone reading the tables directly: times come back without milliseconds, JSON columns cannot
+  be compared with `LIKE` without a cast to text on PostgreSQL and MySQL.
+
 ### Added
+- `table_prefix` (`signalbox_` by default): the prefix of the Signalbox tables.
+- The tables are declared for switchyard-kit's `switchyard:setup` (`Signalbox\Log\SignalboxSchema`, tagged
+  `switchyard.schema`), which creates and updates them with every installed product's. Needs switchyard-kit
+  with `Schema\DbalSchemaProvider` (branch `feature/storage`: raise the constraint at release).
 - Quotas: `partners.<client>.limits` (`['60/minute', '10000/day']`), counted before each call. A call over one is
   held without reaching the partner (logged as `quota` / `held`) and throws `PartnerQuotaReached`, with
   `retryAt()` and `reason()`. A 429, or a 503 with `Retry-After`, throws `PartnerAskedToWait` or `PartnerBusy`;

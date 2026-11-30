@@ -10,12 +10,10 @@ use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Files;
 use Signalbox\Log\Messages;
-use Signalbox\Log\MessageTable;
 use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
-use Signalbox\Log\ProblemTable;
 use Signalbox\Log\Send;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 
 /**
  * What the screens show, read from the send log and the problems.
@@ -34,6 +32,7 @@ final readonly class Board
         private ?Files $files = null,
         private ?Outcomes $outcomes = null,
         private ?ApiNames $apis = null,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -68,16 +67,16 @@ final readonly class Board
     public function files(string $name, \DateTimeImmutable $now): array
     {
         $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND sent_at >= ?",
+            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND sent_at >= ?",
             [$name, Problems::time($now->modify('-24 hours'))],
         ) ?: [];
-        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
+        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
 
         return [
             'operations' => $this->int($counts['n'] ?? 0),
             'failures' => $this->int($counts['failed'] ?? 0),
             'last' => \is_string($last) ? $this->time($last) : null,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
         ];
     }
 
@@ -91,7 +90,7 @@ final readonly class Board
         $calls = array_sum(array_column($partners, 'calls'));
         $failures = array_sum(array_column($partners, 'failures'));
         $renewals = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME." WHERE cause LIKE 'signalbox:token:%' AND sent_at >= ?",
+            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send." WHERE cause LIKE 'signalbox:token:%' AND sent_at >= ?",
             [Problems::time($now->modify('-24 hours'))],
         ) ?: [];
 
@@ -99,7 +98,7 @@ final readonly class Board
             'calls' => (int) $calls,
             'failures' => (int) $failures,
             'rate' => $calls > 0 ? $failures / $calls : null,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE open_key IS NOT NULL')),
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE open_key IS NOT NULL')),
             'renewals' => $this->int($renewals['n'] ?? 0),
             'renewal_failures' => $this->int($renewals['failed'] ?? 0),
         ];
@@ -115,7 +114,7 @@ final readonly class Board
 
         $minutes = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT sent_at, category FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?',
+            'SELECT sent_at, category FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?',
             [$name, Problems::time($since)],
         ) as $send) {
             $minute = (int) floor(($this->time($send['sent_at'])->getTimestamp() - $since->getTimestamp()) / 60);
@@ -139,7 +138,7 @@ final readonly class Board
      */
     public function problems(array $filters, \DateTimeImmutable $now): array
     {
-        $query = $this->connection->createQueryBuilder()->select('*')->from(ProblemTable::NAME);
+        $query = $this->connection->createQueryBuilder()->select('*')->from($this->tables->problem);
         if (null !== ($filters['partner'] ?? null)) {
             $query->andWhere('partner = :partner')->setParameter('partner', $filters['partner']);
         }
@@ -161,7 +160,7 @@ final readonly class Board
      */
     public function problem(string $id, \DateTimeImmutable $now): ?array
     {
-        $problem = $this->connection->fetchAssociative('SELECT * FROM '.ProblemTable::NAME.' WHERE id = ?', [$id]);
+        $problem = $this->connection->fetchAssociative('SELECT * FROM '.$this->tables->problem.' WHERE id = ?', [$id]);
         if (false === $problem) {
             return null;
         }
@@ -169,7 +168,7 @@ final readonly class Board
         $row = $this->problemRow($problem);
         $since = $now->modify('-3 hours');
         $buckets = array_fill(0, 12, 0);
-        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.SendTable::NAME.' WHERE problem_id = ? AND sent_at >= ?', [$id, Problems::time($since)]) as $at) {
+        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.$this->tables->send.' WHERE problem_id = ? AND sent_at >= ?', [$id, Problems::time($since)]) as $at) {
             $bucket = (int) floor(($this->time($at)->getTimestamp() - $since->getTimestamp()) / 900);
             ++$buckets[max(0, min(11, $bucket))];
         }
@@ -177,7 +176,7 @@ final readonly class Board
         $row['buckets'] = $buckets;
         $row['recent'] = $this->sends(['problem' => $id], 10);
         $row['causes'] = array_map(fn (array $cause): array => ['cause' => $cause['cause'], 'count' => $this->int($cause['n']), 'last' => $this->time($cause['last'])], $this->connection->fetchAllAssociative(
-            'SELECT cause, COUNT(*) AS n, MAX(sent_at) AS last FROM '.SendTable::NAME.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY MAX(sent_at) DESC',
+            'SELECT cause, COUNT(*) AS n, MAX(sent_at) AS last FROM '.$this->tables->send.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY MAX(sent_at) DESC',
             [$id],
         ));
         $row['resolves_at'] = null === $row['resolved_at'] ? $this->time($problem['last_seen'])->modify('+'.$this->resolveAfter.' seconds') : null;
@@ -194,10 +193,10 @@ final readonly class Board
     {
         $query = $this->connection->createQueryBuilder()
             ->select('s.*', 'm.recipients AS message_recipients', 'm.subject AS message_subject', 'm.status AS message_status')
-            ->from(SendTable::NAME, 's')
-            ->leftJoin('s', MessageTable::NAME, 'm', 'm.send_id = s.id');
+            ->from($this->tables->send, 's')
+            ->leftJoin('s', $this->tables->message, 'm', 'm.send_id = s.id');
         $this->filterSends($query, $filters);
-        $query->orderBy('s.sent_at', 'DESC')->setMaxResults($limit)->setFirstResult(max(0, $offset));
+        $query->orderBy('s.sent_at', 'DESC')->addOrderBy('s.id', 'DESC')->setMaxResults($limit)->setFirstResult(max(0, $offset));
 
         return array_map(fn (array $send): array => $this->sendRow($send), $query->executeQuery()->fetchAllAssociative());
     }
@@ -207,7 +206,7 @@ final readonly class Board
      */
     public function heldSince(string $client, \DateTimeImmutable $since): int
     {
-        return $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.SendTable::NAME.' WHERE partner = ? AND error_code = ? AND sent_at >= ?', [$client, Send::HELD, Problems::time($since)]));
+        return $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->send.' WHERE partner = ? AND error_code = ? AND sent_at >= ?', [$client, Send::HELD, Problems::time($since)]));
     }
 
     /**
@@ -220,7 +219,7 @@ final readonly class Board
     {
         $since = Problems::time(new \DateTimeImmutable('-7 days'));
         $column = fn (string $name): array => array_values(array_filter(
-            array_map(static fn (mixed $value): string => \is_string($value) ? $value : '', $this->connection->fetchFirstColumn('SELECT DISTINCT '.$name.' FROM '.SendTable::NAME.' WHERE sent_at >= ? ORDER BY '.$name, [$since])),
+            array_map(static fn (mixed $value): string => \is_string($value) ? $value : '', $this->connection->fetchFirstColumn('SELECT DISTINCT '.$name.' FROM '.$this->tables->send.' WHERE sent_at >= ? ORDER BY '.$name, [$since])),
             static fn (string $value): bool => '' !== $value,
         ));
 
@@ -232,7 +231,7 @@ final readonly class Board
      */
     public function send(string $id): ?array
     {
-        $send = $this->connection->fetchAssociative('SELECT * FROM '.SendTable::NAME.' WHERE id = ?', [$id]);
+        $send = $this->connection->fetchAssociative('SELECT * FROM '.$this->tables->send.' WHERE id = ?', [$id]);
         if (false === $send) {
             return null;
         }
@@ -243,7 +242,7 @@ final readonly class Board
             // The token request the replay waited for: the same partner's, during this call.
             $sentAt = $this->time($send['sent_at']);
             $renewal = $this->connection->fetchAssociative(
-                'SELECT * FROM '.SendTable::NAME." WHERE partner = ? AND cause LIKE 'signalbox:token:%' AND sent_at <= ? AND sent_at >= ? ORDER BY sent_at DESC",
+                'SELECT * FROM '.$this->tables->send." WHERE partner = ? AND cause LIKE 'signalbox:token:%' AND sent_at <= ? AND sent_at >= ? ORDER BY sent_at DESC, id DESC",
                 [$send['partner'], Problems::time($sentAt), Problems::time($sentAt->modify('-'.max(1, (int) ceil($this->int($send['duration_ms']) / 1000)).' seconds'))],
             );
             $row['renewal'] = false !== $renewal ? $this->sendRow($renewal) : null;
@@ -260,7 +259,7 @@ final readonly class Board
             'evidence' => $outcome['evidence'],
             'occurred_at' => $this->time($outcome['occurred_at']),
         ], $this->outcomes?->of($id) ?? []);
-        $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.ProblemTable::NAME.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
+        $row['problem'] = null !== $row['problem_id'] ? $this->connection->fetchAssociative('SELECT id, category, status, error_code, endpoint, occurrences, open_key FROM '.$this->tables->problem.' WHERE id = ?', [$row['problem_id']]) ?: null : null;
 
         return $row;
     }
@@ -273,12 +272,12 @@ final readonly class Board
         $settings = $this->partners->settings($name);
         $since = Problems::time($now->modify('-60 minutes'));
 
-        $durations = array_map($this->int(...), $this->connection->fetchFirstColumn('SELECT duration_ms FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ? ORDER BY duration_ms', [$name, $since]));
-        $failures = $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ? AND category IS NOT NULL', [$name, $since]));
-        $last = $this->connection->fetchAssociative('SELECT sent_at, category, status, error_code FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NOT NULL ORDER BY sent_at DESC', [$name]) ?: null;
-        $lastSuccess = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME.' WHERE partner = ? AND category IS NULL', [$name]);
+        $durations = array_map($this->int(...), $this->connection->fetchFirstColumn('SELECT duration_ms FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ? ORDER BY duration_ms', [$name, $since]));
+        $failures = $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ? AND category IS NOT NULL', [$name, $since]));
+        $last = $this->connection->fetchAssociative('SELECT sent_at, category, status, error_code FROM '.$this->tables->send.' WHERE partner = ? AND category IS NOT NULL ORDER BY sent_at DESC, id DESC', [$name]) ?: null;
+        $lastSuccess = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send.' WHERE partner = ? AND category IS NULL', [$name]);
         $sparkline = array_fill(0, 12, 0);
-        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.SendTable::NAME.' WHERE partner = ? AND sent_at >= ?', [$name, $since]) as $at) {
+        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?', [$name, $since]) as $at) {
             ++$sparkline[max(0, min(11, (int) floor(($this->time($at)->getTimestamp() - $now->getTimestamp() + 3600) / 300)))];
         }
 
@@ -297,7 +296,7 @@ final readonly class Board
             'rate' => $rate,
             'p95' => $calls > 0 ? $durations[(int) min($calls - 1, ceil($calls * 0.95) - 1)] : null,
             'sparkline' => $sparkline,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
             'last_failure' => null !== $last ? ['at' => $this->time($last['sent_at']), 'category' => $last['category'], 'status' => $last['status'], 'code' => $last['error_code']] : null,
             'rank' => match ($auth['tone']) {
                 'bad' => 3,
@@ -377,8 +376,8 @@ final readonly class Board
             'last_seen' => $this->time($problem['last_seen']),
             'resolved_at' => \is_string($problem['resolved_at']) ? $this->time($problem['resolved_at']) : null,
             'open' => null !== $problem['open_key'],
-            'causes' => $this->int($this->connection->fetchOne('SELECT COUNT(DISTINCT cause) FROM '.SendTable::NAME.' WHERE problem_id = ?', [$problem['id']])),
-            'top_cause' => $this->connection->fetchOne('SELECT cause FROM '.SendTable::NAME.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY COUNT(*) DESC', [$problem['id']]) ?: null,
+            'causes' => $this->int($this->connection->fetchOne('SELECT COUNT(DISTINCT cause) FROM '.$this->tables->send.' WHERE problem_id = ?', [$problem['id']])),
+            'top_cause' => $this->connection->fetchOne('SELECT cause FROM '.$this->tables->send.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY COUNT(*) DESC', [$problem['id']]) ?: null,
         ];
     }
 
@@ -447,7 +446,8 @@ final readonly class Board
         }
 
         if (null !== ($filters['tag'] ?? null) && '' !== $filters['tag']) {
-            $query->andWhere('(s.tags LIKE :tag OR m.recipients LIKE :tag)')->setParameter('tag', '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['tag']).'%');
+            $platform = $this->connection->getDatabasePlatform();
+            $query->andWhere('('.Tables::text($platform, 's.tags').' LIKE :tag OR '.Tables::text($platform, 'm.recipients').' LIKE :tag)')->setParameter('tag', '%'.str_replace(['%', '_'], ['\%', '\_'], $filters['tag']).'%');
         }
 
         $period = ['1h' => '-1 hour', '24h' => '-24 hours', '7d' => '-7 days'][$filters['period'] ?? ''] ?? null;
@@ -468,8 +468,7 @@ final readonly class Board
 
     private function time(mixed $value): \DateTimeImmutable
     {
-        return \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', \is_string($value) ? $value : '', new \DateTimeZone('UTC'))
-            ?: new \DateTimeImmutable('@0');
+        return Problems::parse($value) ?? new \DateTimeImmutable('@0');
     }
 
     private function int(mixed $value): int

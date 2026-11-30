@@ -30,7 +30,14 @@ signalbox:
 public function __construct(private HttpClientInterface $crmClient) {}
 ```
 
-Then `bin/console signalbox:setup` creates the log table.
+Then `bin/console switchyard:setup` creates or updates the tables of every installed Switchyard product,
+Signalbox's included (`--dump-sql` for a migration); `bin/console signalbox:setup` does the same for
+Signalbox alone. The tables live on `connection` (`default`) with `table_prefix` (`signalbox_`) in front of
+their names.
+
+Times are date columns written and read in UTC, to the second; sends within the same second keep their
+order through their id, a UUID v7. Tags, recipients, attachments and a message's timeline are `json`
+columns. A send's message, file and answers go with it when the retention deletes it.
 
 ### Its quotas
 

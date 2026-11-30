@@ -38,6 +38,7 @@ final readonly class Outcomes
         private ?BlockedAddresses $blocked = null,
         private array $clients = [],
         private array $files = [],
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -47,14 +48,14 @@ final readonly class Outcomes
     public function record(DeferredOutcome $outcome): ?string
     {
         $key = $outcome->key();
-        $known = $this->connection->fetchOne('SELECT send_id FROM '.OutcomeTable::NAME.' WHERE id = ?', [$key]);
+        $known = $this->connection->fetchOne('SELECT send_id FROM '.$this->tables->outcome.' WHERE id = ?', [$key]);
         if (false !== $known) {
             return \is_string($known) ? $known : null;
         }
 
         $send = $this->find($outcome);
         $occurred = $outcome->occurredAt ?? new \DateTimeImmutable();
-        $this->connection->insert(OutcomeTable::NAME, [
+        $this->connection->insert($this->tables->outcome, [
             'id' => $key,
             'send_id' => $send['id'] ?? null,
             'partner' => $outcome->partner,
@@ -75,7 +76,7 @@ final readonly class Outcomes
             return null;
         }
 
-        $this->connection->update(SendTable::NAME, ['outcome' => $this->summary($send['id']), 'outcome_at' => Problems::time($occurred)], ['id' => $send['id']]);
+        $this->connection->update($this->tables->send, ['outcome' => $this->summary($send['id']), 'outcome_at' => Problems::time($occurred)], ['id' => $send['id']]);
 
         if (\in_array($send['channel'], self::MESSAGE_CHANNELS, true)) {
             $this->messages?->outcome($send['id'], match ($outcome->status) {
@@ -109,7 +110,7 @@ final readonly class Outcomes
             $problem = $this->problems->record($failure);
             $this->opened->tell($failure, $problem);
             if (null !== $problem) {
-                $this->connection->executeStatement('UPDATE '.SendTable::NAME.' SET problem_id = ? WHERE id = ? AND problem_id IS NULL', [$problem, $send['id']]);
+                $this->connection->executeStatement('UPDATE '.$this->tables->send.' SET problem_id = ? WHERE id = ? AND problem_id IS NULL', [$problem, $send['id']]);
             }
         }
 
@@ -121,7 +122,7 @@ final readonly class Outcomes
      */
     public function of(string $sendId): array
     {
-        return $this->connection->fetchAllAssociative('SELECT * FROM '.OutcomeTable::NAME.' WHERE send_id = ? ORDER BY occurred_at, item', [$sendId]);
+        return $this->connection->fetchAllAssociative('SELECT * FROM '.$this->tables->outcome.' WHERE send_id = ? ORDER BY occurred_at, item', [$sendId]);
     }
 
     /**
@@ -140,7 +141,7 @@ final readonly class Outcomes
                 continue;
             }
 
-            $row = $this->connection->fetchAssociative('SELECT id, partner, channel, method, url, endpoint FROM '.SendTable::NAME.' WHERE id = ?', [$id]);
+            $row = $this->connection->fetchAssociative('SELECT id, partner, channel, method, url, endpoint FROM '.$this->tables->send.' WHERE id = ?', [$id]);
             if (false !== $row) {
                 return [
                     'id' => self::text($row['id']),
@@ -159,12 +160,12 @@ final readonly class Outcomes
     private function message(string $reference): ?string
     {
         $reference = trim($reference, '<> ');
-        $id = $this->connection->fetchOne('SELECT id FROM '.SendTable::NAME.' WHERE id = ? AND channel IN (?)', [$reference, self::MESSAGE_CHANNELS], [1 => ArrayParameterType::STRING]);
+        $id = $this->connection->fetchOne('SELECT id FROM '.$this->tables->send.' WHERE id = ? AND channel IN (?)', [$reference, self::MESSAGE_CHANNELS], [1 => ArrayParameterType::STRING]);
         if (\is_string($id)) {
             return $id;
         }
 
-        $id = $this->connection->fetchOne('SELECT send_id FROM '.MessageTable::NAME.' WHERE provider_id IN (?)', [[$reference, '<'.$reference.'>']], [ArrayParameterType::STRING]);
+        $id = $this->connection->fetchOne('SELECT send_id FROM '.$this->tables->message.' WHERE provider_id IN (?)', [[$reference, '<'.$reference.'>']], [ArrayParameterType::STRING]);
 
         return \is_string($id) ? $id : null;
     }
@@ -177,7 +178,7 @@ final readonly class Outcomes
         }
 
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT f.send_id, f.path, f.target FROM '.FileTable::NAME.' f JOIN '.SendTable::NAME." s ON s.id = f.send_id WHERE s.partner IN (?) AND s.method IN ('WRITE', 'MOVE', 'COPY') AND s.category IS NULL AND (f.target LIKE ? OR f.path LIKE ?) ORDER BY s.sent_at DESC",
+            'SELECT f.send_id, f.path, f.target FROM '.$this->tables->file.' f JOIN '.$this->tables->send." s ON s.id = f.send_id WHERE s.partner IN (?) AND s.method IN ('WRITE', 'MOVE', 'COPY') AND s.category IS NULL AND (f.target LIKE ? OR f.path LIKE ?) ORDER BY s.sent_at DESC, s.id DESC",
             [$names, '%'.$reference, '%'.$reference],
             [ArrayParameterType::STRING],
         );
@@ -198,14 +199,14 @@ final readonly class Outcomes
             return null;
         }
 
-        $id = $this->connection->fetchOne('SELECT id FROM '.SendTable::NAME." WHERE partner IN (?) AND channel = 'http' AND request_id = ? ORDER BY sent_at DESC", [$names, $reference], [ArrayParameterType::STRING]);
+        $id = $this->connection->fetchOne('SELECT id FROM '.$this->tables->send." WHERE partner IN (?) AND channel = 'http' AND request_id = ? ORDER BY sent_at DESC, id DESC", [$names, $reference], [ArrayParameterType::STRING]);
 
         return \is_string($id) ? $id : null;
     }
 
     private function summary(string $sendId): string
     {
-        $statuses = array_map(self::text(...), $this->connection->fetchFirstColumn('SELECT DISTINCT status FROM '.OutcomeTable::NAME.' WHERE send_id = ?', [$sendId]));
+        $statuses = array_map(self::text(...), $this->connection->fetchFirstColumn('SELECT DISTINCT status FROM '.$this->tables->outcome.' WHERE send_id = ?', [$sendId]));
         $failed = \in_array(OutcomeStatus::Failed->value, $statuses, true);
         $succeeded = \in_array(OutcomeStatus::Succeeded->value, $statuses, true);
 

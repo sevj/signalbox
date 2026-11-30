@@ -15,8 +15,8 @@ use Signalbox\Http\PartnerTransport;
 use Signalbox\Limit\ClientLimits;
 use Signalbox\Limit\Limit;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Failure\RetryLaterFailure;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -70,7 +70,7 @@ final class ClientLimitsTest extends TestCase
     public function testAHeldSendOpensNoProblemButA429FromThePartnerDoes(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($connection))->setup();
+        (new SignalboxSchema($connection))->apply();
         $problems = new Problems($connection);
         $send = static fn (?int $status, string $code): Send => new Send(bin2hex(random_bytes(8)), 'crm', 'http', 'GET', 'https://crm.example/contacts', '/contacts', $status, Category::Quota, $code, 'crm quota (2/minute)', 0, 1, null, new \DateTimeImmutable());
 

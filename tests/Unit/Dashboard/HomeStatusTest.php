@@ -17,8 +17,8 @@ use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Symfony\Component\DependencyInjection\ServiceLocator;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Routing\RequestContext;
@@ -32,7 +32,7 @@ final class HomeStatusTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        (new Schema($this->connection))->setup();
+        (new SignalboxSchema($this->connection))->apply();
         $this->log = new DbalSendLog($this->connection, new Problems($this->connection));
     }
 

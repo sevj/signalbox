@@ -12,8 +12,8 @@ use Signalbox\Dashboard\Suite\SignalboxReferences;
 use Signalbox\Error\Category;
 use Signalbox\Log\DbalSendLog;
 use Signalbox\Log\Problems;
-use Signalbox\Log\Schema;
 use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
 use Switchyard\Contracts\Link\Link;
 use Switchyard\Contracts\Link\LinkActivity;
 use Switchyard\Contracts\Reference\ObjectReference;
@@ -27,7 +27,7 @@ final class SignalboxLinksTest extends TestCase
     protected function setUp(): void
     {
         $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true]);
-        new Schema($this->connection)->setup();
+        new SignalboxSchema($this->connection)->apply();
         $this->log = new DbalSendLog($this->connection, new Problems($this->connection));
     }
 

@@ -7,7 +7,7 @@ namespace Signalbox\Dashboard;
 use Doctrine\DBAL\Connection;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 use Switchyard\Contracts\Link\LinkEnd;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Kit\Link\LinkCauseResolverInterface;
@@ -29,6 +29,7 @@ final readonly class Callers
     public function __construct(
         private Connection $connection,
         private iterable $resolvers = [],
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -40,7 +41,7 @@ final readonly class Callers
     public function rows(\DateTimeImmutable $now): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT cause, partner, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, SUM(CASE WHEN error_code = ? THEN 1 ELSE 0 END) AS held, MAX(sent_at) AS last FROM '.SendTable::NAME.' WHERE sent_at >= ? GROUP BY cause, partner',
+            'SELECT cause, partner, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, SUM(CASE WHEN error_code = ? THEN 1 ELSE 0 END) AS held, MAX(sent_at) AS last FROM '.$this->tables->send.' WHERE sent_at >= ? GROUP BY cause, partner',
             [Send::HELD, Problems::time($now->modify('-24 hours'))],
         );
 
@@ -93,8 +94,7 @@ final readonly class Callers
 
     private static function time(mixed $value): \DateTimeImmutable
     {
-        return \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', \is_string($value) ? $value : '', new \DateTimeZone('UTC'))
-            ?: new \DateTimeImmutable('@0');
+        return Problems::parse($value) ?? new \DateTimeImmutable('@0');
     }
 
     private static function int(mixed $value): int

@@ -6,8 +6,7 @@ namespace Signalbox\Dashboard\Suite;
 
 use Doctrine\DBAL\Connection;
 use Signalbox\Http\PartnerRegistry;
-use Signalbox\Log\ProblemTable;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 use Switchyard\Kit\Navigation\Tone;
 use Switchyard\Kit\Search\SearchProviderInterface;
 use Switchyard\Kit\Search\SearchQuery;
@@ -28,6 +27,7 @@ final readonly class SignalboxSearch implements SearchProviderInterface
         private PartnerRegistry $partners,
         private TranslatorInterface $translator,
         private UrlGeneratorInterface $urls,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -53,7 +53,7 @@ final readonly class SignalboxSearch implements SearchProviderInterface
         }
 
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT id, partner, status, error_code, last_message, endpoint FROM '.ProblemTable::NAME.' WHERE open_key IS NOT NULL AND (LOWER(error_code) LIKE ? OR LOWER(last_message) LIKE ? OR LOWER(endpoint) LIKE ?) ORDER BY last_seen DESC',
+            'SELECT id, partner, status, error_code, last_message, endpoint FROM '.$this->tables->problem.' WHERE open_key IS NOT NULL AND (LOWER(error_code) LIKE ? OR LOWER(last_message) LIKE ? OR LOWER(endpoint) LIKE ?) ORDER BY last_seen DESC',
             [$like, $like, $like],
         ) as $problem) {
             if ($found++ >= $query->limit) {
@@ -67,7 +67,7 @@ final readonly class SignalboxSearch implements SearchProviderInterface
         }
 
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT id, partner, method, url, status, category, sent_at FROM '.SendTable::NAME.' WHERE request_id = ? OR LOWER(tags) LIKE ? ORDER BY sent_at DESC',
+            'SELECT id, partner, method, url, status, category, sent_at FROM '.$this->tables->send.' WHERE request_id = ? OR LOWER('.Tables::text($this->connection->getDatabasePlatform(), 'tags').') LIKE ? ORDER BY sent_at DESC, id DESC',
             [$text, $like],
         ) as $send) {
             if ($found++ >= $query->limit) {

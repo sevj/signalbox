@@ -44,7 +44,7 @@ To see a page, drive headless Edge over CDP as `../tollbooth/scripts/browse.ts` 
   | `Command` | Console commands |
 - Signalbox never retries (decided, design section 13): the only replay is the one after a 401 with a new token. Retrying is the caller's or Fluxx's.
 - Response bodies are not stored by default (`log.bodies: none`); error bodies are still read, up to 64 KB, to extract the partner's message.
-- Times are stored as UTC strings (`Y-m-d H:i:s.v`), portable across PostgreSQL, MySQL and SQLite.
+- Storage follows the suite's conventions (switchyard `docs/storage.md`): times are date columns (switchyard-kit's `utc_datetime_immutable`) written as UTC `Y-m-d H:i:s` (`Problems::time()`) and read with `Problems::parse()`; sends within one second are ordered by their UUID v7 id; JSON in `json` columns (cast to text with `Tables::text()` before a `LIKE`); foreign keys from message, file and outcome to their send (cascade) and from a send to its problem (set null). Table names come from `Log\Tables` (`table_prefix`), never from literals. The tables are declared in `Log\SignalboxSchema` for `switchyard:setup`; a change that converts rows is an `UpgradeStep` there.
 
 ## Suite conventions
 

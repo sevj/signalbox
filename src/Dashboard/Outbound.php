@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard;
 
 use Doctrine\DBAL\Connection;
-use Signalbox\Log\FileTable;
-use Signalbox\Log\OutcomeTable;
 use Signalbox\Log\Problems;
-use Signalbox\Log\ProblemTable;
-use Signalbox\Log\SendTable;
+use Signalbox\Log\Tables;
 use Switchyard\Kit\Partner\PartnerDirectory;
 
 /**
@@ -39,6 +36,7 @@ final readonly class Outbound
         private Connection $connection,
         private array $files,
         private ?PartnerDirectory $partners = null,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -72,10 +70,10 @@ final readonly class Outbound
         $partner = $config['partner_key'] ?? $name;
         $since = Problems::time($now->modify('-24 hours'));
         $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND sent_at >= ?",
+            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND sent_at >= ?",
             [$name, $since],
         ) ?: [];
-        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.SendTable::NAME." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
+        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
         $waiting = 0;
         $late = 0;
         foreach ($this->drops($name, $now, 200) as $drop) {
@@ -92,7 +90,7 @@ final readonly class Outbound
             'drops' => self::int($counts['n'] ?? 0),
             'failures' => self::int($counts['failed'] ?? 0),
             'last' => \is_string($last) ? self::time($last) : null,
-            'problems' => self::int($this->connection->fetchOne('SELECT COUNT(*) FROM '.ProblemTable::NAME.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+            'problems' => self::int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
             'waiting' => $waiting,
             'late' => $late,
         ];
@@ -124,7 +122,7 @@ final readonly class Outbound
         // A file written under a temporary name then renamed (shipments.csv.part, then shipments.csv) is one drop:
         // the rename, under the final name, is what the partner sees and what its answer refers to.
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT s.id, s.method, s.sent_at, s.category, s.error_message, s.outcome, s.outcome_at, f.path, f.target FROM '.SendTable::NAME.' s LEFT JOIN '.FileTable::NAME." f ON f.send_id = s.id WHERE s.partner = ? AND s.channel = 'file' AND s.method IN ('WRITE', 'MOVE') ORDER BY s.sent_at DESC LIMIT ".(2 * max(1, $limit)),
+            'SELECT s.id, s.method, s.sent_at, s.category, s.error_message, s.outcome, s.outcome_at, f.path, f.target FROM '.$this->tables->send.' s LEFT JOIN '.$this->tables->file." f ON f.send_id = s.id WHERE s.partner = ? AND s.channel = 'file' AND s.method IN ('WRITE', 'MOVE') ORDER BY s.sent_at DESC, s.id DESC LIMIT ".(2 * max(1, $limit)),
             [$name],
         );
         $renamed = [];
@@ -187,15 +185,14 @@ final readonly class Outbound
             'reason' => \is_string($row['reason']) ? $row['reason'] : null,
             'at' => self::time($row['received_at']),
         ], $this->connection->fetchAllAssociative(
-            'SELECT reference, item, status, reason, received_at FROM '.OutcomeTable::NAME.' WHERE send_id IS NULL AND partner IN (?, ?) ORDER BY received_at DESC LIMIT '.max(1, $limit),
+            'SELECT reference, item, status, reason, received_at FROM '.$this->tables->outcome.' WHERE send_id IS NULL AND partner IN (?, ?) ORDER BY received_at DESC LIMIT '.max(1, $limit),
             [$partner, $name],
         ));
     }
 
     private static function time(mixed $value): \DateTimeImmutable
     {
-        return \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', \is_string($value) ? $value : '', new \DateTimeZone('UTC'))
-            ?: new \DateTimeImmutable('@0');
+        return Problems::parse($value) ?? new \DateTimeImmutable('@0');
     }
 
     private static function text(mixed $value): string

@@ -24,6 +24,7 @@ final class DbalSendLog implements SendLogInterface
         private readonly Connection $connection,
         private readonly Problems $problems,
         private readonly ProblemOpened $opened = new ProblemOpened(),
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -42,7 +43,7 @@ final class DbalSendLog implements SendLogInterface
 
         foreach ($pending as $send) {
             $problem = $this->problems->record($send);
-            $this->connection->insert(SendTable::NAME, [
+            $this->connection->insert($this->tables->send, [
                 'id' => $send->id,
                 'problem_id' => $problem,
                 'channel' => $send->channel,

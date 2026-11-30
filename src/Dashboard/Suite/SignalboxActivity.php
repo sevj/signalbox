@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard\Suite;
 
 use Doctrine\DBAL\Connection;
-use Signalbox\Log\ProblemTable;
+use Signalbox\Log\Problems;
+use Signalbox\Log\Tables;
 use Switchyard\Kit\Activity\ActivityEntry;
 use Switchyard\Kit\Activity\ActivityProviderInterface;
 use Switchyard\Kit\Navigation\Tone;
@@ -23,6 +24,7 @@ final readonly class SignalboxActivity implements ActivityProviderInterface
         private Connection $connection,
         private TranslatorInterface $translator,
         private UrlGeneratorInterface $urls,
+        private readonly Tables $tables = new Tables(),
     ) {
     }
 
@@ -36,7 +38,7 @@ final readonly class SignalboxActivity implements ActivityProviderInterface
         $entries = [];
         $problems = $this->connection->createQueryBuilder()
             ->select('id', 'partner', 'status', 'error_code', 'first_seen', 'resolved_at')
-            ->from(ProblemTable::NAME)
+            ->from($this->tables->problem)
             ->orderBy('last_seen', 'DESC')
             ->setMaxResults($limit)
             ->executeQuery()
@@ -57,7 +59,7 @@ final readonly class SignalboxActivity implements ActivityProviderInterface
 
     private function time(mixed $value): \DateTimeImmutable
     {
-        return \DateTimeImmutable::createFromFormat('Y-m-d H:i:s.v', \is_string($value) ? $value : '', new \DateTimeZone('UTC')) ?: new \DateTimeImmutable('@0');
+        return Problems::parse($value) ?? new \DateTimeImmutable('@0');
     }
 
     private static function s(mixed $value): string

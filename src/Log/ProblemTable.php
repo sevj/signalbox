@@ -6,21 +6,25 @@ namespace Signalbox\Log;
 
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
+use Switchyard\Kit\Doctrine\UtcDateTimeImmutableType;
 
 /**
  * The problems: failed sends grouped by partner, category, method, endpoint template, status and
  * partner code. `open_key` holds the signature while the problem is open and NULL once resolved, so
  * one open problem per signature is enforced by a unique index on every database.
  *
+ * `last_send_id` has no foreign key: an open problem outlives its oldest sends' retention.
+ *
  * @internal
  */
 final class ProblemTable
 {
+    /** The table's name with the default prefix. */
     public const string NAME = 'signalbox_problem';
 
-    public static function define(Schema $schema): void
+    public static function define(Schema $schema, Tables $tables = new Tables()): void
     {
-        $table = $schema->createTable(self::NAME);
+        $table = $schema->createTable($tables->problem);
         $table->addColumn('id', Types::STRING, ['length' => 36]);
         $table->addColumn('signature', Types::STRING, ['length' => 40]);
         $table->addColumn('open_key', Types::STRING, ['length' => 40, 'notnull' => false]);
@@ -33,13 +37,13 @@ final class ProblemTable
         $table->addColumn('error_code', Types::STRING, ['length' => 255, 'notnull' => false]);
         $table->addColumn('last_message', Types::TEXT, ['notnull' => false]);
         $table->addColumn('occurrences', Types::INTEGER);
-        $table->addColumn('first_seen', Types::STRING, ['length' => 23]);
-        $table->addColumn('last_seen', Types::STRING, ['length' => 23]);
+        $table->addColumn('first_seen', UtcDateTimeImmutableType::NAME);
+        $table->addColumn('last_seen', UtcDateTimeImmutableType::NAME);
         $table->addColumn('last_send_id', Types::STRING, ['length' => 36]);
-        $table->addColumn('resolved_at', Types::STRING, ['length' => 23, 'notnull' => false]);
+        $table->addColumn('resolved_at', UtcDateTimeImmutableType::NAME, ['notnull' => false]);
         $table->setPrimaryKey(['id']);
-        $table->addUniqueIndex(['open_key'], 'signalbox_problem_open');
-        $table->addIndex(['partner', 'last_seen'], 'signalbox_problem_partner');
-        $table->addIndex(['last_seen'], 'signalbox_problem_last_seen');
+        $table->addUniqueIndex(['open_key'], $tables->prefix.'problem_open');
+        $table->addIndex(['partner', 'last_seen'], $tables->prefix.'problem_partner');
+        $table->addIndex(['last_seen'], $tables->prefix.'problem_last_seen');
     }
 }

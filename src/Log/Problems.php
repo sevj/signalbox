@@ -14,9 +14,10 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  */
 final readonly class Problems
 {
-    public const string FORMAT = 'Y-m-d H:i:s.v';
+    /** UTC, to the second: the suite's date column (switchyard docs/storage.md). */
+    public const string FORMAT = 'Y-m-d H:i:s';
 
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private Tables $tables = new Tables())
     {
     }
 
@@ -34,10 +35,10 @@ final readonly class Problems
         $at = self::time($send->sentAt);
 
         for ($attempt = 0; $attempt < 2; ++$attempt) {
-            $id = $this->connection->fetchOne('SELECT id FROM '.ProblemTable::NAME.' WHERE open_key = ?', [$signature]);
+            $id = $this->connection->fetchOne('SELECT id FROM '.$this->tables->problem.' WHERE open_key = ?', [$signature]);
             if (\is_string($id)) {
                 $this->connection->executeStatement(
-                    'UPDATE '.ProblemTable::NAME.' SET occurrences = occurrences + 1, last_seen = ?, last_message = ?, last_send_id = ? WHERE id = ?',
+                    'UPDATE '.$this->tables->problem.' SET occurrences = occurrences + 1, last_seen = ?, last_message = ?, last_send_id = ? WHERE id = ?',
                     [$at, $send->errorMessage, $send->id, $id],
                 );
 
@@ -45,7 +46,7 @@ final readonly class Problems
             }
 
             try {
-                $this->connection->insert(ProblemTable::NAME, [
+                $this->connection->insert($this->tables->problem, [
                     'id' => $send->id,
                     'signature' => $signature,
                     'open_key' => $signature,
@@ -80,7 +81,7 @@ final readonly class Problems
         $before = self::time($now->modify('-'.$quietFor.' seconds'));
 
         return (int) $this->connection->executeStatement(
-            'UPDATE '.ProblemTable::NAME.' SET open_key = NULL, resolved_at = ? WHERE open_key IS NOT NULL AND last_seen < ?',
+            'UPDATE '.$this->tables->problem.' SET open_key = NULL, resolved_at = ? WHERE open_key IS NOT NULL AND last_seen < ?',
             [self::time($now), $before],
         );
     }
@@ -88,5 +89,19 @@ final readonly class Problems
     public static function time(\DateTimeImmutable $time): string
     {
         return $time->setTimezone(new \DateTimeZone('UTC'))->format(self::FORMAT);
+    }
+
+    /**
+     * A time read back from a date column: to the second, or with the milliseconds rows written before
+     * 0.7 may keep on SQLite.
+     */
+    public static function parse(mixed $value): ?\DateTimeImmutable
+    {
+        if (!\is_string($value) || '' === $value) {
+            return null;
+        }
+        $utc = new \DateTimeZone('UTC');
+
+        return \DateTimeImmutable::createFromFormat('!'.self::FORMAT, substr($value, 0, 19), $utc) ?: null;
     }
 }
