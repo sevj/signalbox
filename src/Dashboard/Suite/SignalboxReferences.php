@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard\Suite;
 
 use Doctrine\DBAL\Connection;
+use Signalbox\Dashboard\ApiNames;
 use Signalbox\Error\Category;
 use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
@@ -36,6 +37,7 @@ final readonly class SignalboxReferences implements ObjectReferenceResolverInter
         private ?Connection $connection = null,
         private ?TranslatorInterface $translator = null,
         private Tables $tables = new Tables(),
+        private ?ApiNames $names = null,
     ) {
     }
 
@@ -82,7 +84,8 @@ final readonly class SignalboxReferences implements ObjectReferenceResolverInter
 
         $channel = self::text($row['channel']);
         $endpoint = mb_strimwidth(self::text($row['endpoint']), 0, 80, '…');
-        $parts = [self::text($row['partner'])];
+        // The partner by its name ("Wholesale portal"), as on Signalbox's own screens, its key without a name.
+        $parts = [$this->names?->of(self::text($row['partner']))['title'] ?? self::text($row['partner'])];
         $parts[] = match ($channel) {
             'http', 'file' => self::text($row['method']).' '.$endpoint,
             // A mail's endpoint is its template, or "mail" without one; a message's is its channel.

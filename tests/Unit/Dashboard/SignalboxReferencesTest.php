@@ -7,6 +7,7 @@ namespace Signalbox\Tests\Unit\Dashboard;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
+use Signalbox\Dashboard\ApiNames;
 use Signalbox\Dashboard\Suite\SignalboxReferences;
 use Signalbox\Error\Category;
 use Signalbox\Log\DbalSendLog;
@@ -14,6 +15,7 @@ use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
 use Signalbox\Log\SignalboxSchema;
 use Switchyard\Contracts\Reference\ObjectReference;
+use Switchyard\Kit\Partner\PartnerDirectory;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Translation\Loader\YamlFileLoader;
 use Symfony\Component\Translation\Translator;
@@ -56,6 +58,15 @@ final class SignalboxReferencesTest extends TestCase
         ], array_map(fn (string $id): ?string => $this->references()->resolve(new ObjectReference('signalbox', 'send', $id))?->label, ['01-call', '02-failed', '03-held', '04-down', '05-mail', '06-plain-mail', '07-sms', '08-file', '09-file-refused']));
     }
 
+    public function testAPartnerWithANameIsCalledByIt(): void
+    {
+        $this->send('01-call', 'loopline', 'http', 'PUT', '/stock/{sku}', 200);
+        $this->log->flush();
+        $names = new ApiNames(['loopline' => ['partner' => 'loopline', 'target' => null]], new PartnerDirectory(['loopline' => ['name' => 'Loopline CRM', 'owner' => null, 'notes' => null, 'contacts' => [], 'links' => []]]));
+
+        self::assertSame('Loopline CRM · PUT /stock/{sku} · 200', $this->references($names)->resolve(new ObjectReference('signalbox', 'send', '01-call'))?->label);
+    }
+
     public function testAPurgedSendKeepsItsLinkUnderItsShortId(): void
     {
         $resolved = $this->references()->resolve(new ObjectReference('signalbox', 'send', '0193a1b2-0000-7000-8000-00000762d558'));
@@ -63,7 +74,7 @@ final class SignalboxReferencesTest extends TestCase
         self::assertSame(['/signalbox_send?id=0193a1b2-0000-7000-8000-00000762d558', 'send 0762d558'], [$resolved?->url, $resolved?->label]);
     }
 
-    private function references(): SignalboxReferences
+    private function references(?ApiNames $names = null): SignalboxReferences
     {
         $urls = $this->createStub(UrlGeneratorInterface::class);
         $urls->method('generate')->willReturnCallback(static fn (string $route, array $parameters): string => '/'.$route.'?'.http_build_query($parameters));
@@ -71,7 +82,7 @@ final class SignalboxReferencesTest extends TestCase
         $translator->addLoader('yaml', new YamlFileLoader());
         $translator->addResource('yaml', \dirname(__DIR__, 3).'/src/Resources/translations/signalbox.fr.yaml', 'fr', 'signalbox');
 
-        return new SignalboxReferences($urls, [], [], $this->connection, $translator);
+        return new SignalboxReferences($urls, [], [], $this->connection, $translator, names: $names);
     }
 
     private function send(string $id, string $partner, string $channel, string $method, string $endpoint, ?int $status, ?Category $category = null, ?string $code = null): void

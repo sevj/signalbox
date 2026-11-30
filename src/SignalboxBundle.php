@@ -21,6 +21,7 @@ use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Outbound;
 use Signalbox\Dashboard\OutboundController;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
+use Signalbox\Dashboard\Suite\SignalboxCausedList;
 use Signalbox\Dashboard\Suite\SignalboxCausedSends;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
@@ -441,7 +442,8 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
-        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->tag('switchyard.reference_resolver');
+        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->arg('$names', service(ApiNames::class))->tag('switchyard.reference_resolver');
+        $services->set(SignalboxCausedList::class)->args([service('router')])->tag('switchyard.caused_list_provider');
         $services->set(SignalboxPartnerSection::class)->args([
             service(Board::class),
             service('router'),

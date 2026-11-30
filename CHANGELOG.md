@@ -18,7 +18,13 @@
   /stock/{sku} · 200`), or the channel and the template of a mail (`brevo · mail · invoice`), then its HTTP
   status, "held" when a quota kept it back, or the failure's category. The endpoint is the one the sends list
   shows, already redacted; a recipient, a subject or a body never appears. Each name is one read of the send by
-  its key; a send purged by the retention keeps its link under its short id.
+  its key; a send purged by the retention keeps its link under its short id. The partner is called by its name
+  under `switchyard.partners` ("Loopline CRM"), as on Signalbox's own screens, and by its key without one.
+- In switchyard-kit's "Started" block, the identical calls a step or a job made are one line with their count, and
+  "See them all" opens the sends list filtered on that cause.
+
+### Upgrade notes
+- Needs switchyard-kit 1.5.
 
 ## [1.0.0] - 2026-11-30
 
