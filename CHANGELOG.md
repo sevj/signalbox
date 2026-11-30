@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- The suite's links (switchyard-contracts' experimental `Link`, drawn by switchyard-kit's yard plan): each client
+  declares that it sends to its partner, each file channel to its partner. A client whose calls go to another
+  product rather than a partner says so with the new `partners.<name>.target`, a link end such as
+  `tollbooth:api:wholesale`. Signalbox tells what went through from its send log: the sends of each client and
+  channel, and, from the cause recorded with each send, what called them (a Fluxx run is counted on its
+  workflow by the kit). `signalbox:client:<name>` and `signalbox:channel:<name>` resolve to their pages.
 
 - A partner's page shows "Create an alert…" when Flagman is installed and the user may create rules: the rule
   editor opens on the problems of that partner (switchyard-kit's `sy_alert_rule_url()`, needs switchyard-kit 1.4:
