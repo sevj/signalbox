@@ -480,9 +480,9 @@ outbound:
   no_orphan: 'Aucune : chaque réponse reçue correspond à un dépôt.'
   no_drop: Rien de déposé pour l'instant.
   empty: Aucun canal de fichiers n'est configuré (signalbox.files).
-  answered_at: répondu à %time%
-  due: attendue avant %time%
-  due_was: était attendue avant %time%
+  answered_at: répondu à
+  due: attendue avant
+  due_was: était attendue avant
   facts:
     window: Dépôts des dernières 24 h
   col:

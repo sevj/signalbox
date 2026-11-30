@@ -480,9 +480,9 @@ outbound:
   no_orphan: 'None: every answer received matched a drop.'
   no_drop: Nothing dropped yet.
   empty: No file channel is configured (signalbox.files).
-  answered_at: answered at %time%
-  due: expected by %time%
-  due_was: was expected by %time%
+  answered_at: answered at
+  due: expected by
+  due_was: was expected by
   facts:
     window: Drops over the last 24 hours
   col:

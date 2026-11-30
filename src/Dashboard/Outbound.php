@@ -106,13 +106,30 @@ final readonly class Outbound
     public function drops(string $name, \DateTimeImmutable $now, int $limit = 30): array
     {
         $within = $this->files[$name]['answer_within'] ?? null;
+        // A file written under a temporary name then renamed (shipments.csv.part, then shipments.csv) is one drop:
+        // the rename, under the final name, is what the partner sees and what its answer refers to.
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT s.id, s.sent_at, s.category, s.error_message, s.outcome, s.outcome_at, f.path FROM '.SendTable::NAME.' s LEFT JOIN '.FileTable::NAME." f ON f.send_id = s.id WHERE s.partner = ? AND s.channel = 'file' AND s.method = 'WRITE' ORDER BY s.sent_at DESC LIMIT ".max(1, $limit),
+            'SELECT s.id, s.method, s.sent_at, s.category, s.error_message, s.outcome, s.outcome_at, f.path, f.target FROM '.SendTable::NAME.' s LEFT JOIN '.FileTable::NAME." f ON f.send_id = s.id WHERE s.partner = ? AND s.channel = 'file' AND s.method IN ('WRITE', 'MOVE') ORDER BY s.sent_at DESC LIMIT ".(2 * max(1, $limit)),
             [$name],
         );
+        $renamed = [];
+        foreach ($rows as $row) {
+            if ('MOVE' === $row['method'] && \is_string($row['path'])) {
+                $renamed[$row['path']] = true;
+            }
+        }
 
         $drops = [];
         foreach ($rows as $row) {
+            if ('WRITE' === $row['method'] && \is_string($row['path']) && isset($renamed[$row['path']])) {
+                continue;
+            }
+            if (\count($drops) >= $limit) {
+                break;
+            }
+            if (\is_string($row['target']) && '' !== $row['target']) {
+                $row['path'] = $row['target'];
+            }
             $at = self::time($row['sent_at']);
             $failed = null !== $row['category'];
             $due = null === $within ? null : $at->modify('+'.$within);
