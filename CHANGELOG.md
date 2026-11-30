@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-30
+
 ### Fixed
 - A partner's failure rate (its health check, and the `signalbox.partner.failure_rate` state Flagman reads)
   counts only what went wrong on the partner's side: network, authentication, server errors and unexpected
