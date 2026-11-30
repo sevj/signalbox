@@ -1,4 +1,5 @@
 nav:
+  home: Home
   partners: Partners
   problems: Problems
   sends: Sends
@@ -435,3 +436,20 @@ outcome:
     succeeded: accepted
     failed: refused
     partial: partly refused
+
+home:
+  title: Home
+  crumb: home
+  failing:
+    title: '{1}One problem.|{2}Two problems.|{3}Three problems.|{4}Four problems.|{5}Five problems.|]5,Inf[%count% problems.'
+    since: Since %time%.
+    see: See the problems
+  calm:
+    title: All goes out.
+    text: No problem with a partner.
+    last: 'Last send:'
+    at: at %time%.
+    nothing_yet: Nothing has gone out yet.
+  empty:
+    title: Nothing to send.
+    text: No partner is declared yet.

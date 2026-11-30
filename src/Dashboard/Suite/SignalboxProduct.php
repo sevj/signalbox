@@ -31,7 +31,7 @@ final readonly class SignalboxProduct implements ProductInterface
 
     public function homeRoute(): string
     {
-        return 'signalbox_partners';
+        return 'signalbox_home';
     }
 
     public function mark(): string

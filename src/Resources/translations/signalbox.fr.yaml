@@ -1,4 +1,5 @@
 nav:
+  home: Accueil
   partners: Partenaires
   problems: Problèmes
   sends: Envois
@@ -435,3 +436,20 @@ outcome:
     succeeded: accepté
     failed: refusé
     partial: refusé en partie
+
+home:
+  title: Accueil
+  crumb: accueil
+  failing:
+    title: '{1}Un problème.|{2}Deux problèmes.|{3}Trois problèmes.|{4}Quatre problèmes.|{5}Cinq problèmes.|]5,Inf[%count% problèmes.'
+    since: Depuis %time%.
+    see: Voir les problèmes
+  calm:
+    title: Tout part.
+    text: Aucun problème avec un partenaire.
+    last: 'Dernier envoi :'
+    at: à %time%.
+    nothing_yet: Rien n'est encore parti.
+  empty:
+    title: Rien à envoyer.
+    text: Aucun partenaire déclaré pour l'instant.

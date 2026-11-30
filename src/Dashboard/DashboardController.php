@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Dashboard;
 
+use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Error\Category;
 use Signalbox\Health\HealthCheck;
 use Signalbox\Health\HealthChecks;
@@ -35,15 +36,18 @@ final readonly class DashboardController
         private Environment $twig,
         private UrlGeneratorInterface $urls,
         private FormGuard $guard,
+        private HomeStatus $home,
         private ?BlockedAddresses $blocked = null,
         private string $maskRecipients = 'viewers',
     ) {
     }
 
     #[Route('', name: 'signalbox_home', methods: ['GET'])]
-    public function home(): RedirectResponse
+    public function home(): Response
     {
-        return new RedirectResponse($this->urls->generate('signalbox_partners'));
+        $this->access->require(Access::VIEW);
+
+        return $this->render('home.html.twig', ['status' => $this->home->current()]);
     }
 
     #[Route('/partners', name: 'signalbox_partners', methods: ['GET'])]

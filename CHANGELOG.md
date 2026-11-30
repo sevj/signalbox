@@ -7,6 +7,11 @@
 - A partner's page shows "Create an alert…" when Flagman is installed and the user may create rules: the rule
   editor opens on the problems of that partner (switchyard-kit's `sy_alert_rule_url()`, needs switchyard-kit 1.4:
   raise the constraint at release).
+- A home page, the entry of Signalbox (`/switchyard/signalbox`, first item of the menu and the product's home
+  route, instead of the partners list). It says in one large sentence how Signalbox is doing: the open problems
+  with the partners and the critical checks, each with what failed and since when, and one button to the
+  problems; else "All goes out." and the last send that went through. No figures: they stay on the partners
+  screen. It refreshes itself with the live indicator and only links: nothing is done from it.
 
 ### Fixed
 

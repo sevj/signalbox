@@ -15,6 +15,7 @@ use Signalbox\Dashboard\AccessVoter;
 use Signalbox\Dashboard\Board;
 use Signalbox\Dashboard\CauseExtension;
 use Signalbox\Dashboard\DashboardController;
+use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
@@ -302,8 +303,9 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid(), service('security.token_storage')->nullOnInvalid()]);
         $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
+        $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
         $services->set(DashboardController::class)
-            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
+            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
             ->public()
             ->tag('controller.service_arguments');
 
