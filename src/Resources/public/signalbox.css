@@ -42,7 +42,6 @@
   /* Home: one sentence on how Signalbox is doing, large, and only links. */
   .sb-hello-live { display: flex; justify-content: flex-end }
   .sb-hello { display: flex; flex-direction: column; gap: 28px; max-width: 760px; min-height: 60vh; justify-content: center; padding: 0 0 8vh clamp(0px, 3vw, 40px) }
-  .sb-hello-mark { border-radius: 12px }
   .sb-hello h1 { margin: 0; font-size: clamp(44px, 7vw, 72px); line-height: 1; font-weight: 600; letter-spacing: -0.035em; color: var(--sy-text-strong) }
   .sb-hello.failing h1 { color: var(--sy-bad) }
   .sb-hello p { margin: 0 }

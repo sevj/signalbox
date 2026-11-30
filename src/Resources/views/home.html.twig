@@ -13,7 +13,7 @@
 <div class="sb-hello-live">{{ sy_live() }}</div>
 
 <div data-refresh-region="home" class="sb-hello {{ status.state }}">
-<img class="sb-hello-mark" src="{{ sy_asset('signalbox', 'favicon.svg') }}" width="56" height="56" alt="">
+{{ sy_mark('signalbox', 56) }}
 
 {% if status.state == 'failing' %}
 <h1>{{ 'home.failing.title'|trans({'%count%': status.problems|length}) }}</h1>
