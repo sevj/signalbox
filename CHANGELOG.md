@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
+### Added
+- The sends another product's object caused are listed for that object's page: Signalbox registers
+  `Signalbox\Dashboard\Suite\SignalboxCausedSends`, tagged `switchyard.caused_objects_provider`
+  (switchyard-contracts' `CausedObjectsProviderInterface`). Asked for a Fluxx step, a Headway execution or a
+  Tollbooth call, it returns the sends of every channel (partner calls, mails and messages, file operations)
+  whose recorded cause is exactly that object, newest first, as `signalbox:send:<id>` references, which
+  Signalbox's own resolver turns into links to each send. The lookup reads the existing index on the `cause`
+  column: nothing to run on the database. Answers that came later and were matched to a send are not listed:
+  they belong to their send, not to its cause.
+
+### Changed
+- A send linked from another product's page (`signalbox:send:<id>`) is named after what it was instead of its
+  short id: the partner, then the method and endpoint of a call or a file operation (`loopline · PUT
+  /stock/{sku} · 200`), or the channel and the template of a mail (`brevo · mail · invoice`), then its HTTP
+  status, "held" when a quota kept it back, or the failure's category. The endpoint is the one the sends list
+  shows, already redacted; a recipient, a subject or a body never appears. Each name is one read of the send by
+  its key; a send purged by the retention keeps its link under its short id. The partner is called by its name
+  under `switchyard.partners` ("Loopline CRM"), as on Signalbox's own screens, and by its key without one.
+- In switchyard-kit's "Started" block, the identical calls a step or a job made are one line with their count, and
+  "See them all" opens the sends list filtered on that cause.
+
+### Upgrade notes
+- Needs switchyard-kit 1.5.
+
 ## [1.0.0] - 2026-11-30
 
 ### Fixed

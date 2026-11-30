@@ -21,6 +21,8 @@ use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Outbound;
 use Signalbox\Dashboard\OutboundController;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
+use Signalbox\Dashboard\Suite\SignalboxCausedList;
+use Signalbox\Dashboard\Suite\SignalboxCausedSends;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
 use Signalbox\Dashboard\Suite\SignalboxLinks;
@@ -55,6 +57,7 @@ use Signalbox\Message\NotifierListener;
 use Signalbox\Outcome\OutcomeListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
+use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
 use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
 use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
@@ -389,6 +392,12 @@ final class SignalboxBundle extends AbstractBundle
                 ->tag('switchyard.link_activity_provider');
         }
 
+        // The sends another product's object caused, for that object's page.
+        if (interface_exists(CausedObjectsProviderInterface::class)) {
+            $services->set(SignalboxCausedSends::class)->args([$connection])->tag('switchyard.caused_objects_provider');
+            self::withTables($services, [SignalboxCausedSends::class]);
+        }
+
         self::withTables($services, [Problems::class, DbalSendLog::class, Messages::class, Files::class, BlockedAddresses::class, Outcomes::class, Maintenance::class, HealthChecks::class]);
         if (interface_exists(LinkProviderInterface::class)) {
             self::withTables($services, [SignalboxLinks::class]);
@@ -433,7 +442,8 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
-        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files'])])->tag('switchyard.reference_resolver');
+        $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->arg('$names', service(ApiNames::class))->tag('switchyard.reference_resolver');
+        $services->set(SignalboxCausedList::class)->args([service('router')])->tag('switchyard.caused_list_provider');
         $services->set(SignalboxPartnerSection::class)->args([
             service(Board::class),
             service('router'),
@@ -442,7 +452,7 @@ final class SignalboxBundle extends AbstractBundle
             $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
         ])->tag('switchyard.partner_section_provider');
-        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class]);
+        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class, SignalboxReferences::class]);
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');

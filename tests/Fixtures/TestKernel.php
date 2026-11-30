@@ -17,6 +17,8 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
+use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
+
 /**
  * Signalbox in a host with no security: every screen is open. Loopline is a partner with an API key whose
  * answers come from PartnerResponses.
@@ -83,6 +85,8 @@ final class TestKernel extends Kernel
             ->public();
         $container->services()->set('logger', NullLogger::class);
         $container->services()->set(PartnerResponses::class)->public();
+        $container->services()->set(RunningStep::class)->public()->tag('switchyard.cause_provider');
+        $container->services()->set(CausedProviders::class)->args([tagged_iterator('switchyard.caused_objects_provider')])->public();
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void

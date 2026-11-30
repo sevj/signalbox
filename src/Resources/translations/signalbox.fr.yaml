@@ -284,6 +284,8 @@ send:
   no_cause: Rien de connu ne l'a provoqué.
   tags: Étiquettes
   partner: Partenaire
+  label:
+    held: retenu
 
 health:
   headline:
