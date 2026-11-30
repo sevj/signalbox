@@ -409,7 +409,9 @@ final class SignalboxBundle extends AbstractBundle
             ->tag('controller.service_arguments');
 
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
-        $services->set(SignalboxNavigation::class)->args([$connection, service(Outbound::class)])->tag('switchyard.navigation');
+        // Blocked addresses only concern mails and SMS: without Mailer or Notifier to watch, the screen hides.
+        $messageChannels = $config['messages']['enabled'] && (class_exists(MailerMessageEvent::class) || class_exists(NotifierMessageEvent::class));
+        $services->set(SignalboxNavigation::class)->args([$connection, service(Outbound::class), $messageChannels])->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
         // Signalbox's block of the suite's general page, where its health page went.
         if (interface_exists(ProductHealthDetailsProviderInterface::class)) {
