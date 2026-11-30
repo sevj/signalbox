@@ -18,6 +18,7 @@ use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
+use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
 use Signalbox\Dashboard\Suite\SignalboxLinks;
 use Signalbox\Dashboard\Suite\SignalboxNavigation;
 use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
@@ -49,6 +50,7 @@ use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
 use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
+use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -333,8 +335,12 @@ final class SignalboxBundle extends AbstractBundle
             ->tag('controller.service_arguments');
 
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
-        $services->set(SignalboxNavigation::class)->args([$connection, service(HealthChecks::class)])->tag('switchyard.navigation');
+        $services->set(SignalboxNavigation::class)->args([$connection])->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
+        // Signalbox's block of the suite's general page, where its health page went.
+        if (interface_exists(ProductHealthDetailsProviderInterface::class)) {
+            $services->set(SignalboxHealthDetails::class)->args([service(PartnerRegistry::class), service('translator'), $config['files']])->tag('switchyard.health_details');
+        }
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');

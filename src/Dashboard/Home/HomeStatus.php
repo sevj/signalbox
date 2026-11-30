@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard\Home;
 
 use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\SuiteHealth;
 use Signalbox\Health\HealthCheck;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerRegistry;
@@ -62,8 +63,8 @@ final readonly class HomeStatus
                 null === $check->partner ? $label : $check->partner.' · '.$label,
                 $this->short($this->translator->trans($check->detail, $check->parameters, 'signalbox')),
                 $now,
-                null === $check->partner ? $this->urls->generate('signalbox_health') : $this->urls->generate('signalbox_partner', ['name' => $check->partner]),
-                $this->urls->generate('signalbox_health'),
+                null === $check->partner ? SuiteHealth::url($this->urls) : $this->urls->generate('signalbox_partner', ['name' => $check->partner]),
+                SuiteHealth::url($this->urls),
             );
         }
 

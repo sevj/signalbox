@@ -19,6 +19,13 @@
   problems; else "All goes out." and the last send that went through. No figures: they stay on the partners
   screen. It refreshes itself with the live indicator and only links: nothing is done from it.
 
+### Changed
+- The Health page is gone, and so is its menu item: Signalbox's health is its block of the Switchyard suite's
+  general page (`/switchyard#signalbox`, switchyard-kit's `ProductHealthDetailsProviderInterface`), where
+  `/health` leads with a 301. The block counts the partners in its head; a partner's check leads to the
+  partner's page. A partner page keeps its own checks; the home page's checks without a partner and a file
+  partner's expiring access lead to the block.
+
 ### Fixed
 
 - `tests/Functional`, declared in phpunit.dist.xml, is kept in the repository: PHPUnit 13 stops on a missing
