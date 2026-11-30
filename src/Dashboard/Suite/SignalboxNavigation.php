@@ -51,6 +51,7 @@ final readonly class SignalboxNavigation implements NavigationProviderInterface
                 new NavItem('nav.home', 'signalbox_home', icon: 'grid', domain: 'signalbox'),
                 new NavItem('nav.partners', 'signalbox_partners', icon: 'swap', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_partner')),
                 ...(null === $this->outbound || [] === $this->outbound->names() ? [] : [new NavItem('nav.outbound', 'signalbox_outbound', icon: 'external', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_outbound'), counter: $late > 0 ? $late : null, counterTone: Tone::Bad)]),
+                new NavItem('nav.callers', 'signalbox_callers', icon: 'users', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_callers')),
                 new NavItem('nav.problems', 'signalbox_problems', icon: 'alert', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_problem'), counter: $open > 0 ? $open : null, counterTone: Tone::Bad),
                 new NavItem('nav.sends', 'signalbox_sends', icon: 'list', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_send')),
                 new NavItem('nav.blocked', 'signalbox_blocked', icon: 'lock', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_blocked'), counter: $blocked > 0 ? $blocked : null),

@@ -20,7 +20,16 @@ final readonly class OutboundController
         private Outbound $outbound,
         private Access $access,
         private Environment $twig,
+        private ?Callers $callers = null,
     ) {
+    }
+
+    #[Route('/callers', name: 'signalbox_callers', methods: ['GET'])]
+    public function callers(): Response
+    {
+        $this->access->require(Access::VIEW);
+
+        return new Response($this->twig->render('@Signalbox/callers.html.twig', ['rows' => $this->callers?->rows(new \DateTimeImmutable()) ?? []]));
     }
 
     #[Route('/outbound', name: 'signalbox_outbound', methods: ['GET'])]

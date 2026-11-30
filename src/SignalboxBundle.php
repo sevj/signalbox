@@ -14,6 +14,7 @@ use Signalbox\Dashboard\Access;
 use Signalbox\Dashboard\AccessVoter;
 use Signalbox\Dashboard\ApiNames;
 use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\Callers;
 use Signalbox\Dashboard\CauseExtension;
 use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Home\HomeStatus;
@@ -400,8 +401,10 @@ final class SignalboxBundle extends AbstractBundle
             ->tag('controller.service_arguments');
         // The outbound screens: the file channels and their drops, the counterpart of Tollbooth's inbound sources.
         $services->set(Outbound::class)->args([$connection, $config['files'], service('switchyard_kit.partners')->nullOnInvalid()]);
+        // Who sends through Signalbox: each send's cause, brought back to its workflow or job by the products' resolvers.
+        $services->set(Callers::class)->args([$connection, tagged_iterator('switchyard.link_cause_resolver')]);
         $services->set(OutboundController::class)
-            ->args([service(Outbound::class), service(Access::class), service('twig')])
+            ->args([service(Outbound::class), service(Access::class), service('twig'), service(Callers::class)])
             ->public()
             ->tag('controller.service_arguments');
 

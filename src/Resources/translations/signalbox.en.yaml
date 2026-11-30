@@ -2,6 +2,7 @@ nav:
   home: Home
   partners: Partner APIs
   outbound: Outbound
+  callers: Callers
   problems: Problems
   sends: Sends
   blocked: Blocked addresses
@@ -504,3 +505,20 @@ outbound:
     late: late
     none: dropped
     failed: failed
+
+callers:
+  title: Callers
+  crumb: callers
+  sub: '{0} Nothing sent over the last 24 hours|{1} 1 caller over the last 24 hours|]1,Inf[ %count% callers over the last 24 hours'
+  none: no cause recorded
+  empty: Nothing sent over the last 24 hours.
+  col:
+    caller: Caller
+    target: Through
+    sends: Sends
+    failures: Failures
+    held: Held
+    last: Last send
+  facts:
+    window: Over the last 24 hours, a workflow's or a job's runs counted together
+    held: held = kept back by Signalbox for the partner's quota, never sent

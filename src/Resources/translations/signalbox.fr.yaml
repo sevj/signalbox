@@ -2,6 +2,7 @@ nav:
   home: Accueil
   partners: API partenaires
   outbound: Sortant
+  callers: Appelants
   problems: Problèmes
   sends: Envois
   blocked: Adresses bloquées
@@ -504,3 +505,20 @@ outbound:
     late: en retard
     none: déposé
     failed: échec
+
+callers:
+  title: Appelants
+  crumb: appelants
+  sub: '{0} Rien d''envoyé ces dernières 24 h|{1} 1 appelant ces dernières 24 h|]1,Inf[ %count% appelants ces dernières 24 h'
+  none: aucune cause enregistrée
+  empty: Rien d'envoyé ces dernières 24 h.
+  col:
+    caller: Appelant
+    target: Par
+    sends: Envois
+    failures: Échecs
+    held: Retenus
+    last: Dernier envoi
+  facts:
+    window: Sur les dernières 24 h, les runs d'un workflow ou d'un job comptés ensemble
+    held: retenu = gardé par Signalbox pour respecter le quota du partenaire, jamais envoyé
