@@ -12,6 +12,7 @@ use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
 use Signalbox\Dashboard\Access;
 use Signalbox\Dashboard\AccessVoter;
+use Signalbox\Dashboard\ApiNames;
 use Signalbox\Dashboard\Board;
 use Signalbox\Dashboard\CauseExtension;
 use Signalbox\Dashboard\DashboardController;
@@ -68,7 +69,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_l
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, paths?: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
@@ -164,6 +165,10 @@ final class SignalboxBundle extends AbstractBundle
                                 ->defaultNull()
                                 ->info('Where the calls go when it is not a partner, as a link end of the suite\'s yard plan: another product\'s API such as "tollbooth:api:wholesale", or a host system "system:erp".')
                                 ->validate()->ifTrue(static fn (mixed $end): bool => !\is_string($end) || 1 !== preg_match('/^([a-z][a-z0-9_]*:[a-z][a-z0-9_]*:.+|(partner|system|product):[a-z][a-z0-9_-]*)$/', $end))->thenInvalid('%s is not a link end: "product:type:id", "system:key" or "partner:key".')->end()
+                            ->end()
+                            ->arrayNode('paths')
+                                ->info('The endpoints the client calls, as templates relative to base_uri ("PUT /stock/{sku}", "/contacts/{id}"): a call is grouped under its endpoint, whatever its identifiers, and its problems with it.')
+                                ->scalarPrototype()->cannotBeEmpty()->end()
                             ->end()
                             ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name: its section on the partner page.')
                                 ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
@@ -326,7 +331,13 @@ final class SignalboxBundle extends AbstractBundle
         }
 
         $services->set(Access::class)->args([service('security.authorization_checker')->nullOnInvalid(), service('security.token_storage')->nullOnInvalid()]);
-        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class)]);
+        // What each client calls, named for people: the suite's partner, another product's API, a host system.
+        $apiClients = [];
+        foreach ($config['partners'] as $name => $partner) {
+            $apiClients[$name] = ['partner' => $partner['partner_key'] ?? $name, 'target' => $partner['target'] ?? null];
+        }
+        $services->set(ApiNames::class)->args([$apiClients, service('switchyard_kit.partners')->nullOnInvalid()]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class), service(ApiNames::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
         $services->set(DashboardController::class)

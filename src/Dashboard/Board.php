@@ -32,6 +32,7 @@ final readonly class Board
         private ?Messages $messages = null,
         private ?Files $files = null,
         private ?Outcomes $outcomes = null,
+        private ?ApiNames $apis = null,
     ) {
     }
 
@@ -261,6 +262,7 @@ final readonly class Board
 
         return [
             'name' => $name,
+            'api' => $this->apis?->of($name) ?? ['title' => $name, 'kind' => 'partner', 'partner' => $name, 'product' => null],
             'host' => parse_url($settings['base_uri'], \PHP_URL_HOST) ?: $settings['base_uri'],
             'auth_type' => $settings['auth_type'],
             'auth' => $auth,

@@ -40,7 +40,7 @@ final class PartnerClientFactory
     }
 
     /**
-     * @param array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}} $config
+     * @param array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, paths?: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}} $config
      */
     public function create(string $partner, array $config, ?TokenProviderInterface $provider = null): PartnerHttpClient
     {
@@ -51,7 +51,7 @@ final class PartnerClientFactory
         $base = $this->http->withOptions($options);
 
         $errors = new ErrorExtractor($config['errors']['message'], $config['errors']['code']);
-        $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']]);
+        $redactor = new Redactor([...Redactor::DEFAULT_PATTERNS, ...$config['log']['redact']], $config['paths'] ?? []);
         $transport = fn (?AuthenticatorInterface $auth, ?string $cause = null): PartnerHttpClient => new PartnerHttpClient(
             new PartnerTransport($base, $partner, $this->log, $errors, $redactor, $auth, $config['log']['bodies'], $config['request_id_header'], $this->context, $this->cause, $cause, $config['base_uri']),
             $partner,

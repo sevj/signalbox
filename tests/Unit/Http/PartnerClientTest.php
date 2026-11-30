@@ -214,6 +214,17 @@ final class PartnerClientTest extends TestCase
         self::assertSame('/oauth2/token', $redactor->endpoint('https://p.example/oauth2/token'));
         self::assertSame('/v2/orders/{id}', $redactor->endpoint('https://p.example/v2/orders/AB-1042'));
         self::assertSame('/s3/{id}', $redactor->endpoint('https://p.example/s3/42'));
+        self::assertSame('/api/wholesale/stock/{id}', $redactor->endpoint('https://p.example/api/wholesale/stock/ER-NGHT-1K'), 'a SKU in parts with a single digit is an identifier too');
+        self::assertSame('/client-credentials', $redactor->endpoint('https://p.example/client-credentials'), 'words in parts stay');
+    }
+
+    public function testADeclaredPathNamesTheEndpoint(): void
+    {
+        $redactor = new Redactor(Redactor::DEFAULT_PATTERNS, ['PUT /stock/{sku}', '/contacts/{id}/notes']);
+
+        self::assertSame('/api/wholesale/stock/{sku}', $redactor->endpoint('https://p.example/api/wholesale/stock/ER-HOUS-1K'), 'under the base path, with the declared name');
+        self::assertSame('/contacts/{id}/notes', $redactor->endpoint('https://p.example/contacts/hello/notes'), 'even a word in the identifier\'s place');
+        self::assertSame('/orders/{id}', $redactor->endpoint('https://p.example/orders/4242'), 'an undeclared path falls back on the guess');
     }
 
     public function testWhileTheTokenEndpointFailsCallsFailAtOnce(): void

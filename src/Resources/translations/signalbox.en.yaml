@@ -1,6 +1,6 @@
 nav:
   home: Home
-  partners: Partners
+  partners: Partner APIs
   problems: Problems
   sends: Sends
   blocked: Blocked addresses
@@ -76,10 +76,15 @@ filter:
     7d: 7 days
 
 partners:
-  title: Partners
-  crumb: partners
-  search: Filter by name or address
-  sub: '{0} No partner configured|{1} 1 partner · %attention% to look at|]1,Inf[ %count% partners · %attention% to look at'
+  title: Partner APIs
+  crumb: partner APIs
+  search: Filter by name, client or address
+  sub: '{0} No client configured|{1} 1 API, called by a client of signalbox.partners · %attention% to look at|]1,Inf[ %count% APIs, called by the clients of signalbox.partners · %attention% to look at'
+  client: client %name%
+  kind:
+    partner: partner
+    product: another product's API
+    system: host system
   figures:
     calls: Calls · 1 h
     failures: Failures · 1 h

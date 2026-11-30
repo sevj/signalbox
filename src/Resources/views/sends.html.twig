@@ -27,7 +27,7 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: 96px 76px 120px minmax(260px, 2fr) 130px 170px 80px 64px minmax(200px, 1.3fr); --min: 1260px">
+<div class="sy-table" role="table" style="--cols: 76px 64px minmax(100px, 0.8fr) minmax(200px, 2fr) 60px 120px 64px 48px minmax(130px, 1fr); --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'filter.partner'|trans }}</span><span role="columnheader">{{ 'sends.col.request'|trans }}</span><span role="columnheader">{{ 'sends.col.status'|trans }}</span><span role="columnheader">{{ 'filter.category'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.attempts'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span></div>
 {% for send in rows %}
 {% set http = send.channel in ['http', 'file'] %}

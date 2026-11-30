@@ -1,6 +1,6 @@
 nav:
   home: Accueil
-  partners: Partenaires
+  partners: API partenaires
   problems: Problèmes
   sends: Envois
   blocked: Adresses bloquées
@@ -76,10 +76,15 @@ filter:
     7d: 7 jours
 
 partners:
-  title: Partenaires
-  crumb: partenaires
-  search: Filtrer par nom ou adresse
-  sub: '{0} Aucun partenaire configuré|{1} 1 partenaire · %attention% à regarder|]1,Inf[ %count% partenaires · %attention% à regarder'
+  title: API partenaires
+  crumb: api partenaires
+  search: Filtrer par nom, client ou adresse
+  sub: '{0} Aucun client configuré|{1} 1 API, appelée par un client de signalbox.partners · %attention% à regarder|]1,Inf[ %count% API, appelées par les clients de signalbox.partners · %attention% à regarder'
+  client: client %name%
+  kind:
+    partner: partenaire
+    product: API d'un autre produit
+    system: système de l'application
   figures:
     calls: Appels · 1 h
     failures: Échecs · 1 h

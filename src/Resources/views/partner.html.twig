@@ -8,7 +8,7 @@
 {% block body %}
 {% set tokens = p.auth_type in ['client_credentials', 'provider'] %}
 <div class="sy-head">
-<div><h1>{{ p.name }}</h1><div class="sub">{{ s.base_uri }} · {{ ('auth.type.' ~ p.auth_type)|trans }}</div></div>
+<div><h1>{% if p.api.product %}{{ sy_mark(p.api.product, 24) }} {% endif %}{{ p.api.title }}</h1><div class="sub">{% if p.api.partner %}<a href="{{ path('switchyard_partner', {key: p.api.partner}) }}">{{ 'partners.kind.partner'|trans }}</a>{% else %}{{ ('partners.kind.' ~ p.api.kind)|trans }}{% endif %} · {{ 'partners.client'|trans({'%name%': p.name}) }} · {{ s.base_uri }} · {{ ('auth.type.' ~ p.auth_type)|trans }}</div></div>
 {% set alert_url = sy_alert_rule_url('signalbox.problem.opened', {partner: p.name}) %}
 {% if can_operate or alert_url %}<div class="sy-actions">
 {% if alert_url %}<a class="sy-btn" href="{{ alert_url }}">{{ sy_icon('alert', 14) }}{{ 'alert.create'|trans }}</a>{% endif %}
