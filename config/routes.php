@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Signalbox\Dashboard\DashboardController;
+use Signalbox\Dashboard\OutboundController;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
 /*
@@ -14,5 +15,6 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
  */
 return static function (RoutingConfigurator $routes): void {
     $routes->import(DashboardController::class, 'attribute')->prefix('/switchyard/signalbox');
+    $routes->import(OutboundController::class, 'attribute')->prefix('/switchyard/signalbox');
     $routes->import('.', 'switchyard_ui')->prefix('/switchyard/signalbox');
 };

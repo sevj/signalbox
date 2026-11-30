@@ -1,0 +1,31 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% block title %}{{ 'outbound.title'|trans }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_home') }}">signalbox</a> <span class="slash">/</span> <span class="here">{{ 'outbound.crumb'|trans }}</span>{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ 'outbound.title'|trans }}</h1><div class="sub">{{ 'outbound.sub'|trans({'%count%': rows|length}) }}</div></div>
+</div>
+
+<section class="sy-panel">
+<div class="sy-table-wrap">
+<div class="sy-table" role="table" style="--cols: minmax(200px, 1.6fr) 90px 90px minmax(150px, 1.2fr) minmax(130px, 1fr) 84px; --min: 0">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'outbound.col.channel'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.drops'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.failures'|trans }}</span><span role="columnheader">{{ 'outbound.col.answers'|trans }}</span><span role="columnheader">{{ 'outbound.col.last'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.problems'|trans }}</span></div>
+{% for c in rows %}
+<a class="sy-tr{{ c.late > 0 ? ' bad' : '' }}" role="row" href="{{ path('signalbox_outbound_channel', {name: c.name}) }}" data-search-text="{{ c.title }} {{ c.name }}">
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'outbound.col.channel'|trans }}</span><span class="strong">{{ c.title }}</span><small>{{ 'outbound.files'|trans({'%name%': c.name}) }}</small></span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'outbound.col.drops'|trans }}</span>{{ c.drops|sy_number }}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'outbound.col.failures'|trans }}</span>{% if c.failures > 0 %}<span style="color: var(--sy-bad)">{{ c.failures|sy_number }}</span>{% else %}<span class="sy-mu">0</span>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'outbound.col.answers'|trans }}</span>{% if c.answer_within is null %}<span class="sy-mu">{{ 'outbound.no_answer'|trans }}</span>{% elseif c.late > 0 %}<span style="color: var(--sy-bad)">{{ 'outbound.late'|trans({'%count%': c.late}) }}</span>{% elseif c.waiting > 0 %}<span style="color: var(--sy-violet)">{{ 'outbound.waiting'|trans({'%count%': c.waiting}) }}</span>{% else %}<span class="sy-mu">{{ 'outbound.all_answered'|trans }}</span>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'outbound.col.last'|trans }}</span>{% if c.last %}{{ sb.ago(c.last) }}{% else %}<span class="sy-mu">{{ 'partners.never'|trans }}</span>{% endif %}</span>
+<span role="cell" class="r"><span class="sy-cell-label">{{ 'outbound.col.problems'|trans }}</span>{% if c.problems > 0 %}<span class="sy-count bad">{{ c.problems }}</span>{% else %}<span class="sy-mu">—</span>{% endif %}</span>
+</a>
+{% else %}
+<div class="sy-empty">{{ 'outbound.empty'|trans }}</div>
+{% endfor %}
+</div>
+</div>
+<div class="sy-facts"><span>{{ 'outbound.facts.window'|trans }}</span></div>
+</section>
+{% endblock %}

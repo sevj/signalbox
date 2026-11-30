@@ -17,8 +17,12 @@ use Switchyard\Kit\Navigation\Tone;
  */
 final readonly class SignalboxNavigation implements NavigationProviderInterface
 {
+    /**
+     * @param list<string> $fileChannels the file channels (signalbox.files): the outbound screen shows when there is one
+     */
     public function __construct(
         private Connection $connection,
+        private array $fileChannels = [],
     ) {
     }
 
@@ -43,6 +47,7 @@ final readonly class SignalboxNavigation implements NavigationProviderInterface
             new NavSection([
                 new NavItem('nav.home', 'signalbox_home', icon: 'grid', domain: 'signalbox'),
                 new NavItem('nav.partners', 'signalbox_partners', icon: 'swap', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_partner')),
+                ...([] === $this->fileChannels ? [] : [new NavItem('nav.outbound', 'signalbox_outbound', icon: 'external', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_outbound'))]),
                 new NavItem('nav.problems', 'signalbox_problems', icon: 'alert', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_problem'), counter: $open > 0 ? $open : null, counterTone: Tone::Bad),
                 new NavItem('nav.sends', 'signalbox_sends', icon: 'list', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_send')),
                 new NavItem('nav.blocked', 'signalbox_blocked', icon: 'lock', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_blocked'), counter: $blocked > 0 ? $blocked : null),

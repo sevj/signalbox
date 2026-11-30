@@ -17,6 +17,8 @@ use Signalbox\Dashboard\Board;
 use Signalbox\Dashboard\CauseExtension;
 use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Home\HomeStatus;
+use Signalbox\Dashboard\Outbound;
+use Signalbox\Dashboard\OutboundController;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
@@ -157,6 +159,11 @@ final class SignalboxBundle extends AbstractBundle
                             ->booleanNode('keep')->defaultFalse()->info('Keep a copy of each file written (2 MB at most) for keep_days.')->end()
                             ->integerNode('keep_days')->defaultValue(7)->min(1)->end()
                             ->scalarNode('expires_at')->defaultNull()->info('Date its SSH key, password or access key expires, for the health checks.')->end()
+                            ->scalarNode('answer_within')
+                                ->defaultNull()
+                                ->info('How long the partner takes to answer a dropped file ("15 minutes"), when it does: its acknowledgement, received by Tollbooth and handed back as outcomes. A drop with no answer by then is late.')
+                                ->validate()->ifTrue(static fn (mixed $delay): bool => !\is_string($delay) || 1 !== preg_match('/^\d+ (second|minute|hour|day)s?$/', $delay))->thenInvalid('%s is not a delay, such as "15 minutes" or "2 hours".')->end()
+                            ->end()
                             ->scalarNode('partner_key')->defaultNull()->info('The suite\'s key for this partner, when it differs from the name.')
                                 ->validate()->ifTrue(static fn (mixed $key): bool => !\is_string($key) || !PartnerKey::isValid($key))->thenInvalid('A partner key is a lower case slug: letters, digits, "_" and "-", starting with a letter.')->end()
                             ->end()
@@ -241,7 +248,7 @@ final class SignalboxBundle extends AbstractBundle
     }
 
     /**
-     * @param array{connection: string, token_cache: string, rate_limit: array{cache_pool: string}, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
+     * @param array{connection: string, token_cache: string, rate_limit: array{cache_pool: string}, lock_factory: string, token_cache_shared: bool|null, problems: array{resolve_after: int}, messages: array{enabled: bool, bodies: bool, body_days: int, mask_recipients: string}, files: array<string, array{storage: string, keep: bool, keep_days: int, expires_at: string|null, answer_within: string|null, partner_key: string|null}>, retention: array{successes: int, failures: int}, partners: array<string, PartnerConfig>} $config
      */
     public function loadExtension(array $config, ContainerConfigurator $container, ContainerBuilder $builder): void
     {
@@ -391,9 +398,15 @@ final class SignalboxBundle extends AbstractBundle
             ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients']])
             ->public()
             ->tag('controller.service_arguments');
+        // The outbound screens: the file channels and their drops, the counterpart of Tollbooth's inbound sources.
+        $services->set(Outbound::class)->args([$connection, $config['files'], service('switchyard_kit.partners')->nullOnInvalid()]);
+        $services->set(OutboundController::class)
+            ->args([service(Outbound::class), service(Access::class), service('twig')])
+            ->public()
+            ->tag('controller.service_arguments');
 
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
-        $services->set(SignalboxNavigation::class)->args([$connection])->tag('switchyard.navigation');
+        $services->set(SignalboxNavigation::class)->args([$connection, array_keys($config['files'])])->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
         // Signalbox's block of the suite's general page, where its health page went.
         if (interface_exists(ProductHealthDetailsProviderInterface::class)) {

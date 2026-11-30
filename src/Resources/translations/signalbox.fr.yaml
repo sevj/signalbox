@@ -1,6 +1,7 @@
 nav:
   home: Accueil
   partners: API partenaires
+  outbound: Sortant
   problems: Problèmes
   sends: Envois
   blocked: Adresses bloquées
@@ -461,3 +462,45 @@ home:
   empty:
     title: Rien à envoyer.
     text: Aucun partenaire déclaré pour l'instant.
+
+outbound:
+  title: Sortant
+  crumb: sortant
+  sub: '{0} Aucun canal de fichiers configuré|{1} 1 canal de fichiers, de signalbox.files|]1,Inf[ %count% canaux de fichiers, de signalbox.files'
+  files: canal de fichiers %name%
+  answer_within: réponse attendue sous %delay%
+  no_answer: pas de réponse attendue
+  waiting: '{1}1 réponse attendue|]1,Inf[%count% réponses attendues'
+  late: '{1}1 réponse en retard|]1,Inf[%count% réponses en retard'
+  late_hint: 'Le partenaire aurait dû répondre sous %delay% : voir de son côté, ou la source Tollbooth qui reçoit ses réponses.'
+  all_answered: tout est répondu
+  drops: Dépôts
+  drops_hint: 'chaque dépôt et la réponse que Tollbooth a reçue pour lui'
+  orphans: Réponses sans dépôt
+  no_orphan: 'Aucune : chaque réponse reçue correspond à un dépôt.'
+  no_drop: Rien de déposé pour l'instant.
+  empty: Aucun canal de fichiers n'est configuré (signalbox.files).
+  answered_at: répondu à %time%
+  due: attendue avant %time%
+  due_was: était attendue avant %time%
+  facts:
+    window: Dépôts des dernières 24 h
+  col:
+    channel: Canal
+    drops: Dépôts · 24 h
+    failures: Échecs
+    answers: Réponses
+    last: Dernier dépôt
+    problems: Problèmes
+    file: Fichier
+    dropped: Déposé
+    answer: Réponse
+    state: État
+  state:
+    answered: répondu
+    partial: en partie refusé
+    refused: refusé
+    waiting: attendu
+    late: en retard
+    none: déposé
+    failed: échec

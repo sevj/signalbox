@@ -1,0 +1,47 @@
+{% extends '@Signalbox/layout.html.twig' %}
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{% block title %}{{ c.title }} · {{ 'outbound.title'|trans }}{% endblock %}
+{% block crumbs %}<a href="{{ path('signalbox_home') }}">signalbox</a> <span class="slash">/</span> <a href="{{ path('signalbox_outbound') }}">{{ 'outbound.crumb'|trans }}</a> <span class="slash">/</span> <span class="here">{{ c.name }}</span>{% endblock %}
+{% block body %}
+<div class="sy-head">
+<div><h1>{{ c.title }}</h1><div class="sub"><a href="{{ path('switchyard_partner', {key: c.partner}) }}">{{ 'partners.kind.partner'|trans }}</a> · {{ 'outbound.files'|trans({'%name%': c.name}) }}{% if c.answer_within %} · {{ 'outbound.answer_within'|trans({'%delay%': c.answer_within}) }}{% endif %}</div></div>
+</div>
+
+{% if c.late > 0 %}<div class="sy-notice bad"><span class="sy-dot bad"></span><div><b>{{ 'outbound.late'|trans({'%count%': c.late}) }}</b> {{ 'outbound.late_hint'|trans({'%delay%': c.answer_within}) }}</div></div>{% endif %}
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'outbound.drops'|trans }}</h2>{% if c.answer_within %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'outbound.drops_hint'|trans }}</span>{% endif %}</div>
+<div class="sy-table-wrap">
+<div class="sy-table" role="table" style="--cols: minmax(220px, 2fr) 110px minmax(160px, 1.4fr) 110px; --min: 0">
+<div class="sy-tr head" role="row"><span role="columnheader">{{ 'outbound.col.file'|trans }}</span><span role="columnheader">{{ 'outbound.col.dropped'|trans }}</span><span role="columnheader">{{ 'outbound.col.answer'|trans }}</span><span role="columnheader">{{ 'outbound.col.state'|trans }}</span></div>
+{% for d in drops %}
+{% set tone = {answered: 'ok', partial: 'warning', refused: 'bad', late: 'bad', waiting: 'waiting', none: 'off'}[d.answer] %}
+<a class="sy-tr{{ d.failed or d.answer == 'late' ? ' bad' : '' }}" role="row" href="{{ path('signalbox_send', {id: d.id}) }}" data-search-text="{{ d.path }}">
+<span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'outbound.col.file'|trans }}</span><span class="sy-m">{{ d.path ?: '—' }}</span>{% if d.failed and d.error %}<small style="color: var(--sy-bad)">{{ d.error|sy_truncate(90) }}</small>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'outbound.col.dropped'|trans }}</span>{{ sb.clock(d.at) }}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'outbound.col.answer'|trans }}</span>{% if d.answered_at %}{{ 'outbound.answered_at'|trans({'%time%': sb.clock(d.answered_at)}) }}{% elseif d.answer == 'waiting' %}<span class="sy-mu">{{ 'outbound.due'|trans({'%time%': sb.clock(d.due)}) }}</span>{% elseif d.answer == 'late' %}<span style="color: var(--sy-bad)">{{ 'outbound.due_was'|trans({'%time%': sb.clock(d.due)}) }}</span>{% else %}<span class="sy-mu">—</span>{% endif %}</span>
+<span role="cell"><span class="sy-cell-label">{{ 'outbound.col.state'|trans }}</span>{% if d.failed %}<span class="sy-badge bad">{{ 'outbound.state.failed'|trans|upper }}</span>{% else %}<span class="sy-badge {{ tone }}">{{ ('outbound.state.' ~ d.answer)|trans|upper }}</span>{% endif %}</span>
+</a>
+{% else %}
+<div class="sy-empty">{{ 'outbound.no_drop'|trans }}</div>
+{% endfor %}
+</div>
+</div>
+</section>
+
+<section class="sy-panel">
+<div class="sy-ph"><h2>{{ 'outbound.orphans'|trans }} <small>{{ orphans|length }}</small></h2></div>
+{% if orphans is empty %}
+<p class="sb-pad sy-mu">{{ 'outbound.no_orphan'|trans }}</p>
+{% else %}
+<div class="sb-steps">
+{% for o in orphans %}
+<div class="sb-step"><span class="sy-dot {{ o.status == 'succeeded' ? 'ok' : (o.status == 'failed' ? 'bad' : 'info') }}"></span><span class="t"><b>{{ o.reference }}{% if o.item %} · {{ o.item }}{% endif %}</b>{% if o.reason %}<span>{{ o.reason }}</span>{% endif %}</span><span class="d">{{ sb.clock(o.at) }}</span></div>
+{% endfor %}
+</div>
+{% endif %}
+</section>
+
+{{ sy_links('signalbox:channel:' ~ c.name) }}
+{% endblock %}

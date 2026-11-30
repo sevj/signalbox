@@ -1,6 +1,7 @@
 nav:
   home: Home
   partners: Partner APIs
+  outbound: Outbound
   problems: Problems
   sends: Sends
   blocked: Blocked addresses
@@ -461,3 +462,45 @@ home:
   empty:
     title: Nothing to send.
     text: No partner is declared yet.
+
+outbound:
+  title: Outbound
+  crumb: outbound
+  sub: '{0} No file channel configured|{1} 1 file channel, from signalbox.files|]1,Inf[ %count% file channels, from signalbox.files'
+  files: file channel %name%
+  answer_within: answer expected within %delay%
+  no_answer: no answer expected
+  waiting: '{1}1 answer expected|]1,Inf[%count% answers expected'
+  late: '{1}1 answer late|]1,Inf[%count% answers late'
+  late_hint: 'The partner should have answered within %delay%: check its side, or the Tollbooth source that receives its answers.'
+  all_answered: all answered
+  drops: Drops
+  drops_hint: 'each drop and the answer Tollbooth received for it'
+  orphans: Answers matching no drop
+  no_orphan: 'None: every answer received matched a drop.'
+  no_drop: Nothing dropped yet.
+  empty: No file channel is configured (signalbox.files).
+  answered_at: answered at %time%
+  due: expected by %time%
+  due_was: was expected by %time%
+  facts:
+    window: Drops over the last 24 hours
+  col:
+    channel: Channel
+    drops: Drops · 24 h
+    failures: Failures
+    answers: Answers
+    last: Last drop
+    problems: Problems
+    file: File
+    dropped: Dropped
+    answer: Answer
+    state: State
+  state:
+    answered: answered
+    partial: partly refused
+    refused: refused
+    waiting: expected
+    late: late
+    none: dropped
+    failed: failed
