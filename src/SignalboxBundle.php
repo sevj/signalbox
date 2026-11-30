@@ -21,6 +21,7 @@ use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Outbound;
 use Signalbox\Dashboard\OutboundController;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
+use Signalbox\Dashboard\Suite\SignalboxCausedSends;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
 use Signalbox\Dashboard\Suite\SignalboxLinks;
@@ -55,6 +56,7 @@ use Signalbox\Message\NotifierListener;
 use Signalbox\Outcome\OutcomeListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
+use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
 use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
 use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
@@ -387,6 +389,12 @@ final class SignalboxBundle extends AbstractBundle
                 ])
                 ->tag('switchyard.link_provider')
                 ->tag('switchyard.link_activity_provider');
+        }
+
+        // The sends another product's object caused, for that object's page.
+        if (interface_exists(CausedObjectsProviderInterface::class)) {
+            $services->set(SignalboxCausedSends::class)->args([$connection])->tag('switchyard.caused_objects_provider');
+            self::withTables($services, [SignalboxCausedSends::class]);
         }
 
         self::withTables($services, [Problems::class, DbalSendLog::class, Messages::class, Files::class, BlockedAddresses::class, Outcomes::class, Maintenance::class, HealthChecks::class]);

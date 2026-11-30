@@ -9,8 +9,12 @@ use Signalbox\Error\Category;
 use Signalbox\Error\PartnerCallFailed;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Log\SignalboxSchema;
+use Signalbox\Tests\Fixtures\CausedProviders;
 use Signalbox\Tests\Fixtures\PartnerResponses;
+use Signalbox\Tests\Fixtures\RunningStep;
 use Signalbox\Tests\Fixtures\TestKernel;
+use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
+use Switchyard\Contracts\Reference\ObjectReference;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -94,6 +98,30 @@ final class PartnerCallsTest extends WebTestCase
         self::assertResponseIsSuccessful($url);
 
         return (string) $this->browser->getResponse()->getContent();
+    }
+
+    public function testTheSendsAStepCausedAreListedForItsPage(): void
+    {
+        $step = new ObjectReference('fluxx', 'step', '42/notify');
+        $running = self::getContainer()->get(RunningStep::class);
+        \assert($running instanceof RunningStep);
+        $running->cause = $step;
+        $this->client()->request('POST', 'contacts')->getContent();
+        $running->cause = null;
+        $this->client()->request('GET', 'contacts/4711')->getContent();
+        $this->flush();
+
+        $providers = self::getContainer()->get(CausedProviders::class);
+        \assert($providers instanceof CausedProviders);
+        $caused = [];
+        foreach ($providers->providers as $provider) {
+            self::assertInstanceOf(CausedObjectsProviderInterface::class, $provider);
+            $caused = [...$caused, ...$provider->causedBy($step)];
+        }
+
+        self::assertCount(1, $caused, 'only the call made while the step ran');
+        self::assertSame(['signalbox', 'send'], [$caused[0]->product, $caused[0]->type]);
+        self::assertStringContainsString('/contacts', $this->page('/switchyard/signalbox/sends/'.$caused[0]->id), 'the reference opens its send');
     }
 
     private function client(): HttpClientInterface

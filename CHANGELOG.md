@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+- The sends another product's object caused are listed for that object's page: Signalbox registers
+  `Signalbox\Dashboard\Suite\SignalboxCausedSends`, tagged `switchyard.caused_objects_provider`
+  (switchyard-contracts' `CausedObjectsProviderInterface`). Asked for a Fluxx step, a Headway execution or a
+  Tollbooth call, it returns the sends of every channel (partner calls, mails and messages, file operations)
+  whose recorded cause is exactly that object, newest first, as `signalbox:send:<id>` references, which
+  Signalbox's own resolver turns into links to each send. The lookup reads the existing index on the `cause`
+  column: nothing to run on the database. Answers that came later and were matched to a send are not listed:
+  they belong to their send, not to its cause.
+
 ## [1.0.0] - 2026-11-30
 
 ### Fixed
