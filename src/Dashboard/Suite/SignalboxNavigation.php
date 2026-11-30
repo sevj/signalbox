@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard\Suite;
 
 use Doctrine\DBAL\Connection;
+use Signalbox\Dashboard\Outbound;
 use Signalbox\Log\MessageTable;
 use Signalbox\Log\ProblemTable;
 use Switchyard\Kit\Navigation\NavigationProviderInterface;
@@ -18,11 +19,11 @@ use Switchyard\Kit\Navigation\Tone;
 final readonly class SignalboxNavigation implements NavigationProviderInterface
 {
     /**
-     * @param list<string> $fileChannels the file channels (signalbox.files): the outbound screen shows when there is one
+     * @param Outbound|null $outbound the file channels (signalbox.files): the outbound screen shows when there is one, with its late answers
      */
     public function __construct(
         private Connection $connection,
-        private array $fileChannels = [],
+        private ?Outbound $outbound = null,
     ) {
     }
 
@@ -38,16 +39,18 @@ final readonly class SignalboxNavigation implements NavigationProviderInterface
             $open = is_numeric($open) ? (int) $open : 0;
             $blocked = $this->connection->fetchOne('SELECT COUNT(*) FROM '.MessageTable::BLOCKED);
             $blocked = is_numeric($blocked) ? (int) $blocked : 0;
+            $late = $this->outbound?->late(new \DateTimeImmutable()) ?? 0;
         } catch (\Throwable) {
             $open = 0;
             $blocked = 0;
+            $late = 0;
         }
 
         return [
             new NavSection([
                 new NavItem('nav.home', 'signalbox_home', icon: 'grid', domain: 'signalbox'),
                 new NavItem('nav.partners', 'signalbox_partners', icon: 'swap', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_partner')),
-                ...([] === $this->fileChannels ? [] : [new NavItem('nav.outbound', 'signalbox_outbound', icon: 'external', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_outbound'))]),
+                ...(null === $this->outbound || [] === $this->outbound->names() ? [] : [new NavItem('nav.outbound', 'signalbox_outbound', icon: 'external', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_outbound'), counter: $late > 0 ? $late : null, counterTone: Tone::Bad)]),
                 new NavItem('nav.problems', 'signalbox_problems', icon: 'alert', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_problem'), counter: $open > 0 ? $open : null, counterTone: Tone::Bad),
                 new NavItem('nav.sends', 'signalbox_sends', icon: 'list', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_send')),
                 new NavItem('nav.blocked', 'signalbox_blocked', icon: 'lock', domain: 'signalbox', active: static fn (string $route): bool => str_starts_with($route, 'signalbox_blocked'), counter: $blocked > 0 ? $blocked : null),

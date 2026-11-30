@@ -99,6 +99,21 @@ final readonly class Outbound
     }
 
     /**
+     * How many answers are late, across the channels: the counter of the outbound menu item.
+     */
+    public function late(\DateTimeImmutable $now): int
+    {
+        $late = 0;
+        foreach ($this->names() as $name) {
+            foreach ($this->drops($name, $now, 50) as $drop) {
+                $late += self::LATE === $drop['answer'] ? 1 : 0;
+            }
+        }
+
+        return $late;
+    }
+
+    /**
      * The files the channel dropped, latest first, with the state of their answer.
      *
      * @return list<Drop>
