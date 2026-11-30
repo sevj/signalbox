@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 - The sends another product's object caused are listed for that object's page: Signalbox registers
   `Signalbox\Dashboard\Suite\SignalboxCausedSends`, tagged `switchyard.caused_objects_provider`
