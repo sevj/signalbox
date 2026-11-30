@@ -20,7 +20,7 @@ signalbox:
             timeout: 10
             paths: ['POST /contacts', 'GET /contacts/{id}', 'PUT /contacts/{id}']   # group calls and problems by endpoint
             limits: ['60/minute', '10000/day']    # the partner's quotas
-            health_path: /me                       # what "Test the connection" calls
+            health_path: me                        # what "Test the connection" calls
             auth:
                 type: client_credentials           # none, api_key, bearer, basic, client_credentials, provider
                 token_url: '%env(CRM_TOKEN_URL)%'
@@ -30,6 +30,8 @@ signalbox:
             log:
                 bodies: failures                   # none (default), failures or all
 ```
+
+A token is renewed `renew_before` seconds (60 by default) before it expires, and lives `default_ttl` seconds when the partner gives no `expires_in`. With short-lived tokens (60 s), lower `renew_before` (10), or a new token is fetched before every call: the partner's token calls show in the sends.
 
 Other `auth` types: `api_key` (`name`, `value`, `in: header|query`), `bearer` (`token`), `basic` (`username`, `password`), `provider` (`service`: your `Signalbox\Auth\TokenProviderInterface` for anything else). Put every secret in an environment variable. Set `expires_at` on static credentials so the health checks warn before they expire.
 
@@ -64,13 +66,35 @@ Reading a failed response (`getContent()`, `toArray()`, `getHeaders()`) throws a
 | `rejected` | 4xx: the partner refused this content | never: `isBusinessFailure()` is true |
 | `unexpected_response` | an answer the code could not use | depends |
 
-Signalbox never retries by itself; the only replay is one after a 401, with a new token. Retrying is the caller's job: in a Fluxx step, Fluxx does it from these categories (a `rejected` call stops the retries; a quota makes the step wait until `retryAt()` without counting a retry). Elsewhere, decide from `category` and `isBusinessFailure()`.
+Signalbox never retries by itself; the only replay is one after a 401, with a new token. Retrying is the caller's job: in a Fluxx step, Fluxx does it from these categories (a `rejected` call stops the retries; a quota makes the step wait until `retryAt()` without counting a retry). Elsewhere, decide from `category` and `isBusinessFailure()`, and wait on switchyard-contracts' `RetryLaterFailure`, which covers a quota reached and a partner's 429 or 503 alike:
+
+```php
+use Signalbox\Error\PartnerCallFailed;
+use Switchyard\Contracts\Failure\RetryLaterFailure;
+
+foreach ($customers as $customer) {
+    while (true) {
+        try {
+            $this->exporter->export($customer);
+            break;
+        } catch (RetryLaterFailure $wait) {          // held: the partner was not called
+            sleep(max(1, $wait->retryAt()->getTimestamp() - time()));
+        } catch (PartnerCallFailed $failure) {
+            if (!$failure->isBusinessFailure()) {
+                throw $failure;                          // network, 5xx: let the caller decide
+            }
+            $output->writeln($failure->getMessage());   // rejected: the partner's own words, never retried
+            break;
+        }
+    }
+}
+```
 
 When the partner's error JSON hides its message somewhere unusual, point to it: `errors: { message: ['fault.detail'], code: ['fault.code'] }` (dot paths, tried before the usual ones).
 
 ## Quotas
 
-With `limits`, a call over a limit is **held**: the partner is not called, the send is logged as held, and `PartnerQuotaReached` is thrown with `retryAt()` (when it can go) and `reason()`. A partner's own 429, a 503 with `Retry-After`, or `X-RateLimit-Remaining: 0` throw `PartnerAskedToWait` or `PartnerBusy` and hold the next calls until then. The counters live in `rate_limit.cache_pool` (`cache.app` by default): with several servers or workers, give it a shared pool (Redis), or each process counts on its own and the partner sees the sum.
+With `limits`, a call over a limit is **held**, at `request()` already: the partner is not called, the send is logged as held, and `PartnerQuotaReached` is thrown with `retryAt()` (when it can go) and `reason()`. A partner's own 429, a 503 with `Retry-After`, or `X-RateLimit-Remaining: 0` throw `PartnerAskedToWait` or `PartnerBusy` and hold the next calls until then. The counters live in `rate_limit.cache_pool` (`cache.app` by default): with several servers or workers, give it a shared pool (Redis), or each process counts on its own and the partner sees the sum.
 
 ## Tags and causes
 
