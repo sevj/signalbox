@@ -12,14 +12,13 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * The limits of the clients, counted before a call is sent, and what the partners said about theirs.
  *
  * A client's limits are Symfony rate limiters, one per window (`signalbox.<client>.<window>`, tagged
- * `rate_limiter` with `owner: signalbox`, so other products see them and only check them). A partner that
+ * `rate_limiter` with `owner: signalbox`, so other products see them and only check them, with the default key:
+ * `create()`, as Fluxx reads them). A partner that
  * answers 429, 503 with Retry-After, or "0 calls left" in its rate limit headers blocks the client until it
  * said: the next calls are held without reaching it.
  */
 final readonly class ClientLimits
 {
-    private const string LIMITER_KEY = 'signalbox';
-
     /**
      * @param array<string, list<string>>                               $specs    the limits of each client, as written: "60/minute"
      * @param array<string, array<string, RateLimiterFactoryInterface>> $limiters by client, then by limit name
@@ -59,7 +58,7 @@ final readonly class ClientLimits
         $limiters = $this->limiters[$client] ?? [];
         $hold = null;
         foreach ($limiters as $name => $factory) {
-            $rate = $factory->create(self::LIMITER_KEY)->consume(0);
+            $rate = $factory->create()->consume(0);
             if ($rate->getRemainingTokens() < 1) {
                 $retryAt = \DateTimeImmutable::createFromInterface($rate->getRetryAfter());
                 if (null === $hold || $retryAt > $hold->retryAt) {
@@ -72,7 +71,7 @@ final readonly class ClientLimits
         }
 
         foreach ($limiters as $factory) {
-            $factory->create(self::LIMITER_KEY)->consume(1);
+            $factory->create()->consume(1);
         }
 
         return null;
@@ -114,7 +113,7 @@ final readonly class ClientLimits
     {
         $rows = [];
         foreach ($this->limiters[$client] ?? [] as $name => $factory) {
-            $rate = $factory->create(self::LIMITER_KEY)->consume(0);
+            $rate = $factory->create()->consume(0);
             $rows[] = [
                 'name' => $name,
                 'spec' => $this->spec($client, $name),
