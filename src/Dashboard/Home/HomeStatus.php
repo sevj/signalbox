@@ -39,7 +39,12 @@ final readonly class HomeStatus
         $problems = [];
         foreach ($this->board->problems(['state' => 'open'], $now) as $row) {
             $where = trim(implode(' ', array_filter([\is_string($row['method']) ? $row['method'] : null, \is_string($row['endpoint']) ? $row['endpoint'] : null])));
-            $message = \is_string($row['message']) && '' !== $row['message'] ? $row['message'] : null;
+            // Without a message from the partner, its HTTP status still says what failed.
+            $message = match (true) {
+                \is_string($row['message']) && '' !== $row['message'] => $row['message'],
+                \is_int($row['status']) => 'HTTP '.$row['status'],
+                default => null,
+            };
             $problems[] = new HomeProblemView(
                 self::str($row['partner']),
                 $this->short(implode(' · ', array_filter([$where, $message]))),
