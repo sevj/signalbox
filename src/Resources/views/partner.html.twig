@@ -32,6 +32,8 @@
 <div class="sy-stat"><div class="sy-th">{{ 'partners.figures.problems'|trans }}</div><div class="v{{ p.problems > 0 ? ' warning' : '' }}">{{ p.problems }}</div></div>
 </div>
 
+{{ sy_links('signalbox:client:' ~ p.name, ['signalbox:channel:' ~ p.name]) }}
+
 <div class="sb-cols">
 <div>
 <section class="sy-panel">
