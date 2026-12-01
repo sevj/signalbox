@@ -57,5 +57,5 @@
 {% endfor %}
 </div>
 {% if page > 1 or has_next %}<div class="sy-foot"><span></span><nav class="sy-pages" aria-label="{{ 'sends.pages'|trans }}">{% if page > 1 %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page - 1})) }}" aria-label="{{ 'sends.newer'|trans }}">‹</a>{% else %}<span aria-disabled="true">‹</span>{% endif %}<span aria-current="page">{{ page }}</span>{% if has_next %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page + 1})) }}" aria-label="{{ 'sends.older'|trans }}">›</a>{% else %}<span aria-disabled="true">›</span>{% endif %}</nav></div>{% endif %}
-<div class="sy-facts"><span>{{ ('sends.grouped.facts.' ~ group)|trans }}</span><span>{{ 'sends.facts.retries'|trans }}</span></div>
+<div class="sy-facts"><span>{{ ('sends.grouped.facts.' ~ group)|trans|sy_products }}</span><span>{{ 'sends.facts.retries'|trans }}</span></div>
 </section>

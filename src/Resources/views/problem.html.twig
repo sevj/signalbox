@@ -10,7 +10,7 @@
 <div class="sy-actions">{{ sb.category(p.category) }}<span class="sy-badge {{ p.open ? 'bad' : 'off' }}">{{ (p.open ? 'problems.state.open_one' : 'problems.state.resolved_one')|trans|upper }}</span></div>
 </div>
 
-<div class="sy-notice"><span class="sy-dot {{ p.category == 'rejected' ? 'info' : 'warning' }}"></span><span><b>{{ ('problem.advice.' ~ p.category)|trans }}</b></span></div>
+<div class="sy-notice"><span class="sy-dot {{ p.category == 'rejected' ? 'info' : 'warning' }}"></span><span><b>{{ ('problem.advice.' ~ p.category)|trans|sy_products }}</b></span></div>
 
 <div class="sy-stats">
 <div class="sy-stat"><div class="sy-th">{{ 'problems.col.occurrences'|trans }}</div><div class="v">{{ p.occurrences|sy_number }}</div></div>

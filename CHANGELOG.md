@@ -19,10 +19,16 @@
   "Partner calls" section of its page (a card per partner with its figures and its sends over time, the held ones
   highlighted, and a table by cause and partner). Both stay empty for a viewer who may not see Signalbox.
 
+### Changed
+- A problem on the suite's activity page belongs to the unit of work whose sends opened it: it shows as a chip of
+  that run's line when both are on the page.
+- The sentences that name a product (Fluxx deciding the retries, Tollbooth receiving the answers) and the cause a
+  list is filtered on show the product's mark.
+
 ### Upgrade notes
 - Run `switchyard:setup`: it adds the `work` column and its index to `signalbox_send`. Sends recorded before are
   grouped by their cause, so an old run shows one group per step until retention removes it.
-- Requires switchyard-contracts 1.6 and switchyard-ui 1.7.
+- Requires switchyard-kit 1.6, switchyard-contracts 1.6 and switchyard-ui 1.7.
 
 ## [1.2.1] - 2026-12-01
 
