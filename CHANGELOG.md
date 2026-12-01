@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-01
+
 ### Fixed
 - The sends page shows its durations on one line and its partners and causes in full more often: its columns
   were narrower than a duration, a mail transport's name or a workflow's step, and the duration and attempts
