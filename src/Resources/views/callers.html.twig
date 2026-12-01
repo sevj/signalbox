@@ -5,10 +5,11 @@
 {% block crumbs %}<a href="{{ path('signalbox_home') }}">signalbox</a> <span class="slash">/</span> <span class="here">{{ 'callers.crumb'|trans }}</span>{% endblock %}
 {% block body %}
 <div class="sy-head">
-<div><h1>{{ 'callers.title'|trans }}</h1><div class="sub">{{ 'callers.sub'|trans({'%count%': rows|length}) }}</div></div>
+<div><h1>{{ 'callers.title'|trans }}</h1><div class="sub" data-refresh-region="sub">{{ 'callers.sub'|trans({'%count%': rows|length}) }}</div></div>
+<div class="sy-actions">{{ sy_live() }}</div>
 </div>
 
-<section class="sy-panel">
+<section class="sy-panel" data-refresh-region="list">
 <div class="sy-table-wrap">
 <div class="sy-table" role="table" style="--cols: minmax(220px, 1.8fr) minmax(150px, 1.2fr) 80px 80px 80px 110px; --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'callers.col.caller'|trans }}</span><span role="columnheader">{{ 'callers.col.target'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.sends'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.failures'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.held'|trans }}</span><span role="columnheader">{{ 'callers.col.last'|trans }}</span></div>
