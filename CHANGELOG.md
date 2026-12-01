@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-01
+
+### Fixed
+- The sends page shows its durations on one line and its partners and causes in full more often: its columns
+  were narrower than a duration, a mail transport's name or a workflow's step, and the duration and attempts
+  headers ran into each other. The partner's full name shows on hover when it is still cut.
+- No column header is cut anymore on the problems, callers, blocked addresses, outbound and partner APIs pages, in
+  English or French: the narrowest columns are as wide as their header.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added

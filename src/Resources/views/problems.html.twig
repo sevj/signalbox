@@ -19,7 +19,7 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: 84px minmax(240px, 2.2fr) 130px 90px 110px minmax(150px, 1.1fr); --min: 0">
+<div class="sy-table" role="table" style="--cols: 84px minmax(240px, 2.2fr) 130px 104px 110px minmax(150px, 1.1fr); --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'problems.col.state'|trans }}</span><span role="columnheader">{{ 'problems.col.problem'|trans }}</span><span role="columnheader">{{ 'problems.col.category'|trans }}</span><span role="columnheader" class="r">{{ 'problems.col.occurrences'|trans }}</span><span role="columnheader">{{ 'problems.col.last'|trans }}</span><span role="columnheader">{{ 'problems.col.caller'|trans }}</span></div>
 {% for row in rows %}
 <a class="sy-tr{{ row.open ? (row.category in ['auth', 'partner_failure'] ? ' bad' : '') : ' dim' }}" role="row" href="{{ path('signalbox_problem', {id: row.id}) }}" data-search-text="{{ row.partner }} {{ row.endpoint }} {{ row.code }} {{ row.message }}">
