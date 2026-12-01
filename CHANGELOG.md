@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-01
+
 ### Added
 - Each send records its unit of work next to its cause: the run of a Fluxx step, or the cause itself when its
   product names none (a Tollbooth call, a Headway execution). The cause provider that answered names it, through
