@@ -11,7 +11,7 @@
 
 <section class="sy-panel" data-refresh-region="list">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: minmax(220px, 1.8fr) minmax(150px, 1.2fr) 80px 80px 80px 110px; --min: 0">
+<div class="sy-table" role="table" style="--cols: minmax(220px, 1.8fr) minmax(150px, 1.2fr) 84px 84px 84px 120px; --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'callers.col.caller'|trans }}</span><span role="columnheader">{{ 'callers.col.target'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.sends'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.failures'|trans }}</span><span role="columnheader" class="r">{{ 'callers.col.held'|trans }}</span><span role="columnheader">{{ 'callers.col.last'|trans }}</span></div>
 {% for c in rows %}
 <div class="sy-tr" role="row" data-search-text="{{ c.end ?? c.cause ?? '' }} {{ c.target }}">

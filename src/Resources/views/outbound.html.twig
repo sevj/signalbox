@@ -10,7 +10,7 @@
 
 <section class="sy-panel">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: minmax(200px, 1.6fr) 90px 90px minmax(150px, 1.2fr) minmax(130px, 1fr) 84px; --min: 0">
+<div class="sy-table" role="table" style="--cols: minmax(200px, 1.6fr) 116px 90px minmax(150px, 1.2fr) minmax(130px, 1fr) 92px; --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'outbound.col.channel'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.drops'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.failures'|trans }}</span><span role="columnheader">{{ 'outbound.col.answers'|trans }}</span><span role="columnheader">{{ 'outbound.col.last'|trans }}</span><span role="columnheader" class="r">{{ 'outbound.col.problems'|trans }}</span></div>
 {% for c in rows %}
 <a class="sy-tr{{ c.late > 0 ? ' bad' : '' }}" role="row" href="{{ path('signalbox_outbound_channel', {name: c.name}) }}" data-search-text="{{ c.title }} {{ c.name }}">

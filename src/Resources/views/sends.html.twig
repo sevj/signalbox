@@ -27,14 +27,14 @@
 
 <section class="sy-panel" data-refresh-region="list">
 <div class="sy-table-wrap">
-<div class="sy-table" role="table" style="--cols: 76px 64px minmax(100px, 0.8fr) minmax(200px, 2fr) 60px 120px 64px 48px minmax(130px, 1fr); --min: 0">
+<div class="sy-table" role="table" style="--cols: 80px 76px minmax(140px, 1fr) minmax(240px, 2fr) 72px 112px 90px 88px minmax(220px, 1.4fr); --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'sends.col.time'|trans }}</span><span role="columnheader">{{ 'filter.channel'|trans }}</span><span role="columnheader">{{ 'filter.partner'|trans }}</span><span role="columnheader">{{ 'sends.col.request'|trans }}</span><span role="columnheader">{{ 'sends.col.status'|trans }}</span><span role="columnheader">{{ 'filter.category'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.duration'|trans }}</span><span role="columnheader" class="r">{{ 'sends.col.attempts'|trans }}</span><span role="columnheader">{{ 'sends.col.cause'|trans }}</span></div>
 {% for send in rows %}
 {% set http = send.channel in ['http', 'file'] %}
 <a class="sy-tr{{ send.category in ['auth', 'partner_failure', 'network'] ? ' bad' : '' }}" role="row" href="{{ path('signalbox_send', {id: send.id}) }}" data-search-text="{{ send.partner }} {{ send.method }} {{ send.path }} {{ send.code }} {{ send.request_id }} {{ send.subject }} {{ send.tags|join(' ') }}">
 <span role="cell"><span class="sy-cell-label">{{ 'sends.col.time'|trans }}</span>{{ sb.clock(send.sent_at) }}</span>
 <span role="cell"><span class="sy-cell-label">{{ 'filter.channel'|trans }}</span>{{ sb.channel(send.channel) }}</span>
-<span role="cell"><span class="sy-cell-label">{{ 'filter.partner'|trans }}</span>{{ send.partner }}</span>
+<span role="cell" title="{{ send.partner }}"><span class="sy-cell-label">{{ 'filter.partner'|trans }}</span>{{ send.partner }}</span>
 <span role="cell" class="cell-stack"><span class="sy-cell-label">{{ 'sends.col.request'|trans }}</span>
 {% if http %}{{ sb.request(send) }}{% else %}<span>→ {{ sb.recipients(send.recipients, mask) }}</span>{% if send.subject %}<small>{{ send.subject|sy_truncate(80) }}</small>{% endif %}{% endif %}
 {% if http and send.tags is not empty %}<small>{% for k, v in send.tags %}{{ k }}={{ v }}{{ not loop.last ? ' · ' : '' }}{% endfor %}</small>{% endif %}</span>
