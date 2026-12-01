@@ -17,6 +17,41 @@
   .sb-quote { font: 12px var(--sy-mono); color: var(--sy-text-soft) }
   .sb-ch { font: 600 10px var(--sy-mono); padding: 2px 6px; letter-spacing: .04em; border: 1px solid var(--sy-line-strong); color: var(--sy-text-soft); white-space: nowrap }
 
+  /* The sends grouped by cause or by request: a summary row per group, its requests (or causes) unfolded under it. */
+  .sb-groups { --sb-cols: 28px minmax(260px, 1.5fr) minmax(240px, 2fr) 84px 84px 140px; overflow-x: auto; container-type: inline-size }
+  .sb-group-head, .sb-group > summary, .sb-item { display: grid; grid-template-columns: var(--sb-cols); min-width: 860px; align-items: center }
+  .sb-group-head > *, .sb-item.head > * { padding: 9px 14px; font: 500 10px var(--sy-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--sy-faint) }
+  .sb-group-head { border-bottom: 1px solid var(--sy-line) }
+  .sb-group { border-bottom: 1px solid var(--sy-line-soft) }
+  .sb-group > summary { list-style: none; cursor: pointer; font: 12px var(--sy-mono); color: var(--sy-text-soft) }
+  .sb-group > summary::-webkit-details-marker { display: none }
+  .sb-group > summary > * { padding: 12px 14px; min-width: 0 }
+  .sb-group > summary:hover, .sb-group[open] > summary { background: var(--sy-row-hover) }
+  .sb-group.bad > summary { background: var(--sy-row-bad) }
+  .sb-group > summary:focus-visible { outline: 2px solid var(--sy-accent); outline-offset: -2px }
+  .sb-group .chev { padding-left: 16px; padding-right: 0; color: var(--sy-faint); display: flex }
+  .sb-group .chev svg { transition: transform .15s }
+  .sb-group[open] .chev svg { transform: rotate(90deg) }
+  .sb-groups .who { display: flex; flex-direction: column; gap: 5px; min-width: 0 }
+  .sb-groups .who .line { display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap; min-width: 0 }
+  .sb-groups .who .n { font: 600 15px var(--sy-mono); color: var(--sy-text) }
+  .sb-groups .who small { font-size: 11px; color: var(--sy-faint); display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+  .sb-groups .r { text-align: right; justify-content: flex-end }
+  .sb-groups .outcome { display: flex; flex-direction: column; gap: 6px }
+  .sb-groups .outcome small { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px }
+  .sb-outcome { display: flex; gap: 2px; height: 8px; background: var(--sy-line-soft) }
+  .sb-outcome > i { display: block; height: 100%; width: calc(var(--p) * 1%); background: var(--tone) }
+  .sb-outcome > i.ok { background: var(--sy-edge) }
+  .sb-groups .last { display: flex; flex-direction: column; gap: 3px; color: var(--sy-text) }
+  .sb-groups .last small { font-size: 11px; color: var(--sy-faint) }
+  .sb-group-items { background: var(--sy-bg); border-top: 1px solid var(--sy-line-soft); padding-bottom: 6px }
+  .sb-item { font: 12px var(--sy-mono); color: var(--sy-text-soft) }
+  .sb-item > * { padding: 7px 14px; min-width: 0 }
+  .sb-item .sb-req { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  .sb-item .answers { display: flex; flex-direction: column; gap: 4px }
+  .sb-item .answers .chips { display: flex; gap: 6px; flex-wrap: wrap }
+  .sb-item .answers small { font-size: 11px }
+
   .sb-spark { display: block; overflow: visible; flex: none }
   .sb-spark rect { fill: var(--sy-edge) }
 

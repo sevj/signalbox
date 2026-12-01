@@ -18,6 +18,7 @@ final class Call
     public bool $done = false;
     public ?string $renewError = null;
     public ?string $cause = null;
+    public ?string $work = null;
 
     /** @var array<string, string> */
     public array $tags = [];

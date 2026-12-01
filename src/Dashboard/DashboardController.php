@@ -29,6 +29,8 @@ final readonly class DashboardController
     private const int SENDS_PAGE = 100;
     private const array PERIODS = ['1h', '24h', '7d'];
     private const array CHANNELS = ['http', 'mail', 'sms', 'chat', 'file'];
+    private const array GROUPS = [SendGroups::BY_CAUSE, SendGroups::BY_ENDPOINT, 'none'];
+    private const int GROUPS_PAGE = 25;
 
     public function __construct(
         private Board $board,
@@ -42,6 +44,7 @@ final readonly class DashboardController
         private ?BlockedAddresses $blocked = null,
         private string $maskRecipients = 'viewers',
         private ?ClientLimits $limits = null,
+        private ?SendGroups $groups = null,
     ) {
     }
 
@@ -144,19 +147,30 @@ final readonly class DashboardController
             'result' => $this->choice($request, 'result', self::RESULTS),
             'category' => $this->choice($request, 'category', array_map(static fn (Category $c): string => $c->value, Category::cases())),
             'cause' => $this->text($request, 'cause'),
+            'work' => $this->text($request, 'work'),
+            'endpoint' => $this->text($request, 'endpoint'),
+            'method' => $this->text($request, 'method'),
             'tag' => $this->text($request, 'tag'),
             'period' => $this->choice($request, 'period', self::PERIODS) ?? '24h',
         ];
+        // A link to the sends of one cause or one request lands on its list, not on a single group.
+        $narrowed = null !== $filters['cause'] || null !== $filters['work'] || null !== $filters['endpoint'];
+        $group = null === $this->groups ? 'none' : ($this->choice($request, 'group', self::GROUPS) ?? ($narrowed ? 'none' : SendGroups::BY_CAUSE));
 
         $page = max(1, $request->query->getInt('page', 1));
         // One more than a page, to know whether a next page exists.
-        $rows = $this->board->sends($filters, self::SENDS_PAGE + 1, ($page - 1) * self::SENDS_PAGE);
+        $size = 'none' === $group ? self::SENDS_PAGE : self::GROUPS_PAGE;
+        $rows = null !== $this->groups && 'none' !== $group
+            ? $this->groups->groups($filters, $group, $size, ($page - 1) * $size)
+            : $this->board->sends($filters, $size + 1, ($page - 1) * $size);
         $choices = $this->board->sendChoices();
 
         return $this->render('sends.html.twig', [
-            'rows' => \array_slice($rows, 0, self::SENDS_PAGE),
+            'rows' => \array_slice($rows, 0, $size),
+            'group' => $group,
+            'groups' => null === $this->groups ? [] : self::GROUPS,
             'page' => $page,
-            'has_next' => \count($rows) > self::SENDS_PAGE,
+            'has_next' => \count($rows) > $size,
             'filters' => $filters,
             'partners' => array_values(array_unique([...$choices['partners'], ...$this->partners->names()])),
             'categories' => Category::cases(),

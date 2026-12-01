@@ -252,6 +252,33 @@ sends:
     attempts: '<b>Attempts 2</b> = replayed once after a 401, with a new token'
     retries: No other retry
     masked: Recipients are masked for viewers
+  grouped:
+    by: group by
+    cause: cause
+    endpoint: request
+    none: none
+    sub: '{0} Nothing matches|{1} One group|]1,Inf[ %count% groups'
+    calls: '{1} 1 send|]1,Inf[ %count% sends'
+    caused_by: caused by
+    no_cause: no cause recorded
+    ok: '%count% answered'
+    held: '%count% held'
+    failed: '%count% failed'
+    span: '%from% → %to%'
+    sends: '{1} 1 send →|]1,Inf[ %count% sends →'
+    col:
+      cause: Sends · by cause
+      endpoint: Sends · by request
+      outcome: Outcome
+      failures: Failures
+      p95: p95
+      last: Last send
+      request: Request · partner
+      caused: Cause
+      answers: Answers
+    facts:
+      cause: Grouped by what caused them, a Fluxx run, an API call or a scheduled job, then by request
+      endpoint: Grouped by request, then by what caused them
 
 send:
   request_id: request id

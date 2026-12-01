@@ -20,6 +20,7 @@ use Signalbox\Dashboard\DashboardController;
 use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Outbound;
 use Signalbox\Dashboard\OutboundController;
+use Signalbox\Dashboard\SendGroups;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxCausedList;
 use Signalbox\Dashboard\Suite\SignalboxCausedSends;
@@ -414,11 +415,12 @@ final class SignalboxBundle extends AbstractBundle
             $apiClients[$name] = ['partner' => $partner['partner_key'] ?? $name, 'target' => $partner['target'] ?? null];
         }
         $services->set(ApiNames::class)->args([$apiClients, service('switchyard_kit.partners')->nullOnInvalid()]);
+        $services->set(SendGroups::class)->args([service(Board::class)]);
         $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class), service(ApiNames::class)]);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
         $services->set(DashboardController::class)
-            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients'], service(ClientLimits::class)])
+            ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients'], service(ClientLimits::class), service(SendGroups::class)])
             ->public()
             ->tag('controller.service_arguments');
         // The outbound screens: the file channels and their drops, the counterpart of Tollbooth's inbound sources.

@@ -185,20 +185,32 @@ final readonly class Board
     }
 
     /**
-     * @param array{partner?: string|null, result?: string|null, category?: string|null, cause?: string|null, problem?: string|null, tag?: string|null, period?: string|null} $filters
+     * @param array<string, string|null> $filters
      *
      * @return list<array<string, mixed>>
      */
     public function sends(array $filters, int $limit = self::PAGE, int $offset = 0): array
     {
-        $query = $this->connection->createQueryBuilder()
-            ->select('s.*', 'm.recipients AS message_recipients', 'm.subject AS message_subject', 'm.status AS message_status')
-            ->from($this->tables->send, 's')
-            ->leftJoin('s', $this->tables->message, 'm', 'm.send_id = s.id');
-        $this->filterSends($query, $filters);
+        $query = $this->filteredSends($filters)
+            ->select('s.*', 'm.recipients AS message_recipients', 'm.subject AS message_subject', 'm.status AS message_status');
         $query->orderBy('s.sent_at', 'DESC')->addOrderBy('s.id', 'DESC')->setMaxResults($limit)->setFirstResult(max(0, $offset));
 
         return array_map(fn (array $send): array => $this->sendRow($send), $query->executeQuery()->fetchAllAssociative());
+    }
+
+    /**
+     * The sends matching the filters, aliased "s" with their message "m", for a query to select from.
+     *
+     * @param array<string, string|null> $filters
+     */
+    public function filteredSends(array $filters): QueryBuilder
+    {
+        $query = $this->connection->createQueryBuilder()
+            ->from($this->tables->send, 's')
+            ->leftJoin('s', $this->tables->message, 'm', 'm.send_id = s.id');
+        $this->filterSends($query, $filters);
+
+        return $query;
     }
 
     /**
@@ -407,6 +419,7 @@ final readonly class Board
             'attempts' => $this->int($send['attempts']),
             'request_id' => $send['request_id'],
             'cause' => $send['cause'],
+            'work' => $send['work'] ?? null,
             'tags' => \is_array($tags) ? $tags : [],
             'body' => $send['body_excerpt'],
             'sent_at' => $this->time($send['sent_at']),
@@ -418,11 +431,11 @@ final readonly class Board
     }
 
     /**
-     * @param array{partner?: string|null, result?: string|null, category?: string|null, cause?: string|null, problem?: string|null, tag?: string|null, period?: string|null} $filters
+     * @param array<string, string|null> $filters
      */
     private function filterSends(QueryBuilder $query, array $filters): void
     {
-        foreach (['partner' => 's.partner', 'category' => 's.category', 'problem' => 's.problem_id', 'channel' => 's.channel'] as $filter => $column) {
+        foreach (['partner' => 's.partner', 'category' => 's.category', 'problem' => 's.problem_id', 'channel' => 's.channel', 'endpoint' => 's.endpoint', 'method' => 's.method'] as $filter => $column) {
             if (null !== ($filters[$filter] ?? null) && '' !== $filters[$filter]) {
                 $query->andWhere($column.' = :'.$filter)->setParameter($filter, $filters[$filter]);
             }
@@ -442,6 +455,15 @@ final readonly class Board
                 $query->andWhere('s.cause IS NULL');
             } else {
                 $query->andWhere('s.cause LIKE :cause')->setParameter('cause', str_replace(['%', '_'], ['\%', '\_'], $filters['cause']).(str_contains($filters['cause'], ':') ? '' : ':').'%');
+            }
+        }
+
+        // A send recorded before its unit of work was stored is grouped, and found, by its cause.
+        if (null !== ($filters['work'] ?? null) && '' !== $filters['work']) {
+            if ('none' === $filters['work']) {
+                $query->andWhere('s.work IS NULL AND s.cause IS NULL');
+            } else {
+                $query->andWhere('COALESCE(s.work, s.cause) = :work')->setParameter('work', $filters['work']);
             }
         }
 

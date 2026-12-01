@@ -17,7 +17,7 @@ use Twig\TwigFunction;
  */
 final class CauseExtension extends AbstractExtension
 {
-    /** @var array<string, array{product: string, label: string, url: ?string, token: bool}> */
+    /** @var array<string, array{product: string, label: string, url: ?string, token: bool, state: array{label: string, tone: string}|null}> */
     private array $resolved = [];
 
     /**
@@ -33,7 +33,7 @@ final class CauseExtension extends AbstractExtension
     }
 
     /**
-     * @return array{product: string, label: string, url: ?string, token: bool}|null
+     * @return array{product: string, label: string, url: ?string, token: bool, state: array{label: string, tone: string}|null}|null
      */
     public function cause(?string $cause): ?array
     {
@@ -45,18 +45,18 @@ final class CauseExtension extends AbstractExtension
     }
 
     /**
-     * @return array{product: string, label: string, url: ?string, token: bool}
+     * @return array{product: string, label: string, url: ?string, token: bool, state: array{label: string, tone: string}|null}
      */
     private function resolve(string $cause): array
     {
         try {
             $reference = ObjectReference::fromString($cause);
         } catch (\InvalidArgumentException) {
-            return ['product' => '', 'label' => $cause, 'url' => null, 'token' => false];
+            return ['product' => '', 'label' => $cause, 'url' => null, 'token' => false, 'state' => null];
         }
 
         if ('signalbox' === $reference->product && 'token' === $reference->type) {
-            return ['product' => 'signalbox', 'label' => $reference->id, 'url' => null, 'token' => true];
+            return ['product' => 'signalbox', 'label' => $reference->id, 'url' => null, 'token' => true, 'state' => null];
         }
 
         foreach ($this->resolvers as $resolver) {
@@ -72,10 +72,10 @@ final class CauseExtension extends AbstractExtension
                 // Resolvers often start their label with the product's name, which the mark already shows.
                 $label = preg_replace('/^'.preg_quote($reference->product, '/').'\s*·\s*/i', '', $resolved->label) ?? $resolved->label;
 
-                return ['product' => $reference->product, 'label' => '' !== $label ? $label : $resolved->label, 'url' => $resolved->url, 'token' => false];
+                return ['product' => $reference->product, 'label' => '' !== $label ? $label : $resolved->label, 'url' => $resolved->url, 'token' => false, 'state' => null !== $resolved->state ? ['label' => $resolved->state->label, 'tone' => $resolved->state->tone->value] : null];
             }
         }
 
-        return ['product' => $reference->product, 'label' => $reference->type.' '.$reference->id, 'url' => null, 'token' => false];
+        return ['product' => $reference->product, 'label' => $reference->type.' '.$reference->id, 'url' => null, 'token' => false, 'state' => null];
     }
 }
