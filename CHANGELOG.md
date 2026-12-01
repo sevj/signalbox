@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
 ### Added
 - The partner APIs, sends and callers pages refresh themselves live, as the home page does: the live indicator
   in their header reloads the figures, the subtitle and the list every 5 seconds, and pauses on demand. The
