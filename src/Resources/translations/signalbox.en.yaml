@@ -22,6 +22,21 @@ category:
   rejected: Rejected
   unexpected_response: Unexpected response
 
+caused:
+  title: Partner calls
+  sends: '{1} %partner% 1 send|]1,Inf[ %partner% %count% sends'
+  failures: '{1} 1 failure|]1,Inf[ %count% failures'
+  held: '{1} 1 held by the quota|]1,Inf[ %count% held by the quota'
+  problems: '{1} 1 open problem|]1,Inf[ %count% open problems'
+  series: 'sends per %step% · highlighted: held by the quota'
+  all: '{1} The send in Signalbox|]1,Inf[ All %count% sends in Signalbox'
+  col:
+    cause: Cause
+    partner: Partner
+    sends: Sends
+    failures: Failures
+    held: Held
+
 cause:
   none: no cause
   token: token renewal

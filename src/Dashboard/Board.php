@@ -463,7 +463,7 @@ final readonly class Board
             if ('none' === $filters['work']) {
                 $query->andWhere('s.work IS NULL AND s.cause IS NULL');
             } else {
-                $query->andWhere('COALESCE(s.work, s.cause) = :work')->setParameter('work', $filters['work']);
+                $query->andWhere('(s.work = :work OR (s.work IS NULL AND s.cause = :work))')->setParameter('work', $filters['work']);
             }
         }
 

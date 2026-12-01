@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Added
+- Each send records its unit of work next to its cause: the run of a Fluxx step, or the cause itself when its
+  product names none (a Tollbooth call, a Headway execution). The cause provider that answered names it, through
+  switchyard-contracts' `CurrentWorkProviderInterface`: Signalbox never reads another product's ids.
+- The sends page groups the sends by what caused them, by default: one row per unit of work with how many sends,
+  to which partners, how they ended (answered, held by the quota, failed), the failure rate, the p95 and when,
+  and the cause written small with its product's mark and state ("efficy_sync #412 · running"). Unfolded, one
+  line per request with its step, the answers it got and the last error in the partner's words, linking to those
+  sends. "Group by request" swaps the two levels; "none" is the list as before, and the list a request's link
+  lands on. Unfolded groups stay unfolded across live refreshes.
+- The sends can be filtered on a unit of work (`work`), an endpoint and a method.
+- `Signalbox\Dashboard\Suite\SignalboxCausedWork`, tagged `switchyard.caused_facts_provider` and
+  `switchyard.object_section_provider`: for a unit of work of another product, a few facts (failures with the
+  most frequent status, open problems, held sends, sends per partner) for the suite's activity page, and the
+  "Partner calls" section of its page (a card per partner with its figures and its sends over time, the held ones
+  highlighted, and a table by cause and partner). Both stay empty for a viewer who may not see Signalbox.
+
+### Upgrade notes
+- Run `switchyard:setup`: it adds the `work` column and its index to `signalbox_send`. Sends recorded before are
+  grouped by their cause, so an old run shows one group per step until retention removes it.
+- Requires switchyard-contracts 1.6 and switchyard-ui 1.7.
+
 ## [1.2.1] - 2026-12-01
 
 ### Fixed

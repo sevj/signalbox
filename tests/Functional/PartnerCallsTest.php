@@ -10,11 +10,15 @@ use Signalbox\Error\PartnerCallFailed;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Log\SignalboxSchema;
 use Signalbox\Tests\Fixtures\CausedProviders;
+use Signalbox\Tests\Fixtures\CausedWorkProviders;
 use Signalbox\Tests\Fixtures\PartnerResponses;
 use Signalbox\Tests\Fixtures\RunningStep;
 use Signalbox\Tests\Fixtures\TestKernel;
+use Switchyard\Contracts\Correlation\CausedFactsProviderInterface;
 use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
+use Switchyard\Contracts\Correlation\ObjectSectionProviderInterface;
 use Switchyard\Contracts\Reference\ObjectReference;
+use Switchyard\Contracts\Reference\Tone;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -56,6 +60,42 @@ final class PartnerCallsTest extends WebTestCase
         $sends = $this->page('/switchyard/signalbox/sends?group=none');
         self::assertStringContainsString('/contacts/4711', $sends);
         self::assertStringNotContainsString('secret-key', $sends);
+    }
+
+    public function testAUnitOfWorkIsToldInFactsAndInASectionOfItsPage(): void
+    {
+        $running = self::getContainer()->get(RunningStep::class);
+        \assert($running instanceof RunningStep);
+        $run = new ObjectReference('fluxx', 'run', '412');
+        $running->work = $run;
+        $running->cause = new ObjectReference('fluxx', 'step', '412/contacts_read');
+        $this->client()->request('GET', 'contacts/4711')->getContent();
+        $this->client()->request('GET', 'contacts/4712')->getContent();
+        $running->cause = $running->work = null;
+        $this->flush();
+
+        $providers = self::getContainer()->get(CausedWorkProviders::class);
+        \assert($providers instanceof CausedWorkProviders);
+        $facts = [...$providers->facts][0] ?? self::fail('no facts provider');
+        \assert($facts instanceof CausedFactsProviderInterface);
+        $sections = [...$providers->sections][0] ?? self::fail('no section provider');
+        \assert($sections instanceof ObjectSectionProviderInterface);
+
+        $told = $facts->factsFor($run);
+        self::assertSame(['loopline 2 sends'], array_map(static fn ($fact): string => $fact->text, $told));
+        self::assertSame('/switchyard/signalbox/sends?work=fluxx:run:412&group=cause&partner=loopline', $told[0]->url);
+        self::assertSame([], $facts->factsFor(new ObjectReference('fluxx', 'run', '413')), 'nothing for a run that sent nothing');
+
+        $section = $sections->section($run) ?? self::fail('no section for the run');
+        self::assertSame(['Partner calls', 2, Tone::Neutral], [$section->title, $section->count, $section->tone]);
+        self::assertSame('loopline', $section->cards[0]->title);
+        self::assertSame(['2', '0', '0'], array_map(static fn ($fact): string => $fact->value, \array_slice($section->cards[0]->facts, 0, 3)));
+        self::assertSame(2, array_sum(($section->cards[0]->series ?? self::fail('no series'))->values));
+        $table = $section->table ?? self::fail('no table');
+        self::assertCount(1, $table->rows);
+        self::assertSame(['loopline', '2'], [$table->rows[0]->cells[1]->text, $table->rows[0]->cells[2]->text]);
+        self::assertSame('All 2 sends in Signalbox', $section->urlLabel);
+        self::assertNull($sections->section(new ObjectReference('fluxx', 'run', '413')));
     }
 
     public function testTheSendsAreGroupedByTheirUnitOfWorkThenByRequest(): void

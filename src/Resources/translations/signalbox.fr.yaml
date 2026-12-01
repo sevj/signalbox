@@ -22,6 +22,21 @@ category:
   rejected: Refusé
   unexpected_response: Réponse inattendue
 
+caused:
+  title: Appels partenaires
+  sends: '{1} %partner% 1 envoi|]1,Inf[ %partner% %count% envois'
+  failures: '{1} 1 échec|]1,Inf[ %count% échecs'
+  held: '{1} 1 retenu par le quota|]1,Inf[ %count% retenus par le quota'
+  problems: '{1} 1 problème ouvert|]1,Inf[ %count% problèmes ouverts'
+  series: 'envois par %step% · en évidence : retenus par le quota'
+  all: "{1} L'envoi dans Signalbox|]1,Inf[ Les %count% envois dans Signalbox"
+  col:
+    cause: Cause
+    partner: Partenaire
+    sends: Envois
+    failures: Échecs
+    held: Retenus
+
 cause:
   none: sans cause
   token: renouvellement du jeton

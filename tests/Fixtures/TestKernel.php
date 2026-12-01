@@ -87,6 +87,7 @@ final class TestKernel extends Kernel
         $container->services()->set(PartnerResponses::class)->public();
         $container->services()->set(RunningStep::class)->public()->tag('switchyard.cause_provider');
         $container->services()->set(CausedProviders::class)->args([tagged_iterator('switchyard.caused_objects_provider')])->public();
+        $container->services()->set(CausedWorkProviders::class)->args([tagged_iterator('switchyard.caused_facts_provider'), tagged_iterator('switchyard.object_section_provider')])->public();
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void

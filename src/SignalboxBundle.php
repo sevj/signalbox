@@ -24,6 +24,7 @@ use Signalbox\Dashboard\SendGroups;
 use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxCausedList;
 use Signalbox\Dashboard\Suite\SignalboxCausedSends;
+use Signalbox\Dashboard\Suite\SignalboxCausedWork;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
 use Signalbox\Dashboard\Suite\SignalboxLinks;
@@ -445,6 +446,11 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
         $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->arg('$names', service(ApiNames::class))->tag('switchyard.reference_resolver');
+        // What another product's unit of work caused here: facts for the suite's activity, a section for its page.
+        $services->set(SignalboxCausedWork::class)
+            ->args([$connection, service(Access::class), service(CauseExtension::class), service('router'), service('translator')])
+            ->tag('switchyard.caused_facts_provider')
+            ->tag('switchyard.object_section_provider');
         $services->set(SignalboxCausedList::class)->args([service('router')])->tag('switchyard.caused_list_provider');
         $services->set(SignalboxPartnerSection::class)->args([
             service(Board::class),
@@ -454,7 +460,7 @@ final class SignalboxBundle extends AbstractBundle
             $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
         ])->tag('switchyard.partner_section_provider');
-        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class, SignalboxReferences::class]);
+        self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class, SignalboxReferences::class, SignalboxCausedWork::class]);
 
         if ($builder->getParameter(self::SECURITY)) {
             $services->set(AccessVoter::class)->args([service('security.access.decision_manager')])->tag('security.voter');
