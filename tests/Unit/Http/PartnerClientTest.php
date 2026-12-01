@@ -277,6 +277,7 @@ final class PartnerClientTest extends TestCase
         $client->request('GET', '/orders/1')->getContent();
 
         self::assertSame('fluxx:step_run:01JDZ4K7', $this->log->sends[0]->cause);
+        self::assertSame('fluxx:step_run:01JDZ4K7', $this->log->sends[0]->work);
         self::assertSame(['order' => '10482', 'shop' => 'paris', 'retry' => 'false'], $this->log->sends[0]->tags);
         self::assertSame([], $this->log->sends[1]->tags);
     }

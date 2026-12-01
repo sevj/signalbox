@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Signalbox\Dashboard\Suite;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Tables;
+use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Kit\Activity\ActivityEntry;
 use Switchyard\Kit\Activity\ActivityProviderInterface;
 use Switchyard\Kit\Navigation\Tone;
@@ -43,12 +45,17 @@ final readonly class SignalboxActivity implements ActivityProviderInterface
             ->setMaxResults($limit)
             ->executeQuery()
             ->fetchAllAssociative();
+        $causes = $this->causes(array_map(static fn (array $problem): string => \is_scalar($problem['id']) ? (string) $problem['id'] : '', $problems));
         foreach ($problems as $problem) {
             $what = trim(\sprintf('%s · %s %s', self::s($problem['partner']), self::s($problem['status']), self::s($problem['error_code'])));
             $url = $this->urls->generate('signalbox_problem', ['id' => $problem['id']]);
-            $entries[] = new ActivityEntry($this->time($problem['first_seen']), $this->translator->trans('activity.opened', ['%problem%' => $what], 'signalbox'), Tone::Bad, $url);
+            $id = \is_scalar($problem['id']) ? (string) $problem['id'] : '';
+            $subject = new ObjectReference(SignalboxLinks::PRODUCT, 'problem', '' !== $id ? $id : '-');
+            // The run (or call, or job) whose sends opened the problem: the activity page folds the line into it.
+            $causedBy = $causes[$id] ?? null;
+            $entries[] = new ActivityEntry($this->time($problem['first_seen']), $this->translator->trans('activity.opened', ['%problem%' => $what], 'signalbox'), Tone::Bad, $url, null, $subject, $causedBy);
             if (\is_string($problem['resolved_at'])) {
-                $entries[] = new ActivityEntry($this->time($problem['resolved_at']), $this->translator->trans('activity.resolved', ['%problem%' => $what], 'signalbox'), Tone::Ok, $url);
+                $entries[] = new ActivityEntry($this->time($problem['resolved_at']), $this->translator->trans('activity.resolved', ['%problem%' => $what], 'signalbox'), Tone::Ok, $url, null, $subject, $causedBy);
             }
         }
 
@@ -65,5 +72,38 @@ final readonly class SignalboxActivity implements ActivityProviderInterface
     private static function s(mixed $value): string
     {
         return \is_scalar($value) ? (string) $value : '';
+    }
+
+    /**
+     * The unit of work of each problem's first send, by problem: what the problem belongs to on the activity page.
+     *
+     * @param list<string> $problems
+     *
+     * @return array<string, ObjectReference>
+     */
+    private function causes(array $problems): array
+    {
+        $problems = array_values(array_filter($problems));
+        if ([] === $problems) {
+            return [];
+        }
+        $causes = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT problem_id, work, cause FROM '.$this->tables->send.' WHERE problem_id IN (?) ORDER BY sent_at, id',
+            [$problems],
+            [ArrayParameterType::STRING],
+        ) as $send) {
+            $problem = \is_scalar($send['problem_id']) ? (string) $send['problem_id'] : '';
+            $work = \is_string($send['work']) && '' !== $send['work'] ? $send['work'] : $send['cause'];
+            if (isset($causes[$problem]) || !\is_string($work) || '' === $work) {
+                continue;
+            }
+            try {
+                $causes[$problem] = ObjectReference::fromString($work);
+            } catch (\InvalidArgumentException) {
+            }
+        }
+
+        return $causes;
     }
 }

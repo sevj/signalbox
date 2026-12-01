@@ -1,0 +1,61 @@
+{% trans_default_domain 'signalbox' %}
+{% import '@Signalbox/_macros.html.twig' as sb %}
+{# The sends grouped by cause (unfolded by request) or by request (unfolded by cause): a row is about sends, how
+   many, to whom and how they ended; what caused them is written small, with its product's mark. #}
+{% set by_cause = group == 'cause' %}
+<section class="sy-panel" data-refresh-region="list">
+<div class="sb-groups">
+<div class="sb-group-head" aria-hidden="true"><span></span><span>{{ (by_cause ? 'sends.grouped.col.cause' : 'sends.grouped.col.endpoint')|trans }}</span><span>{{ 'sends.grouped.col.outcome'|trans }}</span><span class="r">{{ 'sends.grouped.col.failures'|trans }}</span><span class="r">{{ 'sends.grouped.col.p95'|trans }}</span><span>{{ 'sends.grouped.col.last'|trans }}</span></div>
+{% for g in rows %}
+{% set cause = by_cause and g.work ? signalbox_cause(g.work) : null %}
+<details class="sb-group{{ g.failed > 0 ? ' bad' : '' }}" data-refresh-keep="{{ group }}:{{ g.key }}" data-search-text="{{ g.key }} {{ g.partners|keys|join(' ') }}{% if cause %} {{ cause.label }}{% endif %}">
+<summary>
+<span class="chev" aria-hidden="true">{{ sy_icon('chevron', '14') }}</span>
+<span class="who">
+<span class="line"><b class="n">{{ 'sends.grouped.calls'|trans({'%count%': g.calls}) }}</b><span class="sy-mu">{% for name, n in g.partners %}{{ name }} {{ n|sy_number }}{{ not loop.last ? ' · ' : '' }}{% endfor %}</span></span>
+{% if by_cause %}
+<small class="line"><span>{{ 'sends.grouped.caused_by'|trans }}</span>{% if g.work %}{{ sb.cause(g.work, true) }}{% if cause and cause.state %}<span class="sy-badge {{ sy_tone(cause.state.tone) }}">{{ cause.state.label }}</span>{% endif %}{% else %}<span>{{ 'sends.grouped.no_cause'|trans }}</span>{% endif %}</small>
+{% else %}
+<small class="line"><span class="sb-req"><b>{{ g.method }}</b> {{ g.endpoint }}</span></small>
+{% endif %}
+</span>
+<span class="outcome">
+<span class="sb-outcome" aria-hidden="true"><i class="ok" style="--p: {{ g.ok / g.calls * 100 }}"></i>{% if g.held %}<i class="warning" style="--p: {{ max(1.5, g.held / g.calls * 100) }}"></i>{% endif %}{% if g.failed %}<i class="bad" style="--p: {{ max(1.5, g.failed / g.calls * 100) }}"></i>{% endif %}</span>
+<small><span>{{ 'sends.grouped.ok'|trans({'%count%': g.ok}) }}</span><span class="{{ g.held ? 'sy-text-warn' : 'sy-mu' }}">{{ 'sends.grouped.held'|trans({'%count%': g.held}) }}</span><span class="{{ g.failed ? 'sy-text-bad' : 'sy-mu' }}">{{ 'sends.grouped.failed'|trans({'%count%': g.failed}) }}</span></small>
+</span>
+<span class="r{{ g.failed ? ' sy-text-bad' : ' sy-mu' }}">{{ (g.failed / g.calls)|sy_percent(1) }}</span>
+<span class="r">{{ sb.duration(g.p95) }}</span>
+<span class="last">{{ sb.clock(g.last) }}{% if g.first and g.first != g.last %}<small>{{ 'sends.grouped.span'|trans({'%from%': g.first|date('H:i'), '%to%': g.last|date('H:i')}) }}</small>{% endif %}</span>
+</summary>
+<div class="sb-group-items">
+<div class="sb-item head" aria-hidden="true"><span></span><span>{{ (by_cause ? 'sends.grouped.col.request' : 'sends.grouped.col.caused')|trans }}</span><span>{{ 'sends.grouped.col.answers'|trans }}</span><span class="r">{{ 'sends.grouped.col.failures'|trans }}</span><span class="r">{{ 'sends.grouped.col.p95'|trans }}</span><span></span></div>
+{% for item in g.items %}
+<div class="sb-item">
+<span></span>
+<span class="who">
+{% if by_cause %}
+<span class="sb-req"><b>{{ item.method }}</b> {{ item.endpoint }}</span>
+<small>{{ item.partner }}{% if item.cause and item.cause != item.work %} · {{ sb.cause(item.cause, true) }}{% endif %}</small>
+{% else %}
+<span>{% if item.work %}{{ sb.cause(item.work) }}{% else %}<span class="sy-mu">{{ 'sends.grouped.no_cause'|trans }}</span>{% endif %}</span>
+{% if item.cause and item.cause != item.work %}<small>{{ sb.cause(item.cause, true) }}</small>{% endif %}
+{% endif %}
+</span>
+<span class="answers">
+<span class="chips">{% for a in item.answers %}<span class="sy-badge {{ a.tone }}">{{ a.label }} × {{ a.count|sy_number }}</span>{% endfor %}</span>
+{% if item.error %}<small class="sy-text-bad">“{{ item.error|sy_truncate(160) }}”</small>{% endif %}
+</span>
+<span class="r{{ item.failed ? ' sy-text-bad' : ' sy-mu' }}">{{ item.failed ? item.failed|sy_number : '—' }}</span>
+<span class="r">{{ sb.duration(item.p95) }}</span>
+<span><a href="{{ path('signalbox_sends', app.request.query.all|merge({group: 'none', page: 1, work: item.work ?? 'none', cause: item.cause ?? '', partner: item.partner, method: item.method, endpoint: item.endpoint})) }}">{{ 'sends.grouped.sends'|trans({'%count%': item.calls}) }}</a></span>
+</div>
+{% endfor %}
+</div>
+</details>
+{% else %}
+<div class="sy-empty">{{ 'sends.empty'|trans }}</div>
+{% endfor %}
+</div>
+{% if page > 1 or has_next %}<div class="sy-foot"><span></span><nav class="sy-pages" aria-label="{{ 'sends.pages'|trans }}">{% if page > 1 %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page - 1})) }}" aria-label="{{ 'sends.newer'|trans }}">‹</a>{% else %}<span aria-disabled="true">‹</span>{% endif %}<span aria-current="page">{{ page }}</span>{% if has_next %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page + 1})) }}" aria-label="{{ 'sends.older'|trans }}">›</a>{% else %}<span aria-disabled="true">›</span>{% endif %}</nav></div>{% endif %}
+<div class="sy-facts"><span>{{ ('sends.grouped.facts.' ~ group)|trans|sy_products }}</span><span>{{ 'sends.facts.retries'|trans }}</span></div>
+</section>

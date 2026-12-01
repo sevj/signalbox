@@ -8,10 +8,10 @@
 <div><h1>{{ c.title }}</h1><div class="sub"><a href="{{ path('switchyard_partner', {key: c.partner}) }}">{{ 'partners.kind.partner'|trans }}</a> · {{ 'outbound.files'|trans({'%name%': c.name}) }}{% if c.answer_within %} · {{ 'outbound.answer_within'|trans({'%delay%': c.answer_within}) }}{% endif %}</div></div>
 </div>
 
-{% if c.late > 0 %}<div class="sy-notice bad"><span class="sy-dot bad"></span><div><b>{{ 'outbound.late'|trans({'%count%': c.late}) }}</b> {{ 'outbound.late_hint'|trans({'%delay%': c.answer_within}) }}</div></div>{% endif %}
+{% if c.late > 0 %}<div class="sy-notice bad"><span class="sy-dot bad"></span><div><b>{{ 'outbound.late'|trans({'%count%': c.late}) }}</b> {{ 'outbound.late_hint'|trans({'%delay%': c.answer_within})|sy_products }}</div></div>{% endif %}
 
 <section class="sy-panel">
-<div class="sy-ph"><h2>{{ 'outbound.drops'|trans }}</h2>{% if c.answer_within %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'outbound.drops_hint'|trans }}</span>{% endif %}</div>
+<div class="sy-ph"><h2>{{ 'outbound.drops'|trans }}</h2>{% if c.answer_within %}<span class="sy-m sy-mu" style="font-size: 12px">{{ 'outbound.drops_hint'|trans|sy_products }}</span>{% endif %}</div>
 <div class="sy-table-wrap">
 <div class="sy-table" role="table" style="--cols: minmax(220px, 2fr) 110px minmax(160px, 1.4fr) 110px; --min: 0">
 <div class="sy-tr head" role="row"><span role="columnheader">{{ 'outbound.col.file'|trans }}</span><span role="columnheader">{{ 'outbound.col.dropped'|trans }}</span><span role="columnheader">{{ 'outbound.col.answer'|trans }}</span><span role="columnheader">{{ 'outbound.col.state'|trans }}</span></div>

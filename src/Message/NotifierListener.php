@@ -62,6 +62,7 @@ final class NotifierListener implements EventSubscriberInterface
         $channel = self::channel($message);
         $held = null !== $recipient && [] !== $this->blocked->blocked([$recipient]);
 
+        [$cause, $work] = $this->cause?->now() ?? [null, null];
         $this->log->record(new Send(
             id: $id,
             partner: self::partner($message->getTransport() ?? $channel),
@@ -77,8 +78,9 @@ final class NotifierListener implements EventSubscriberInterface
             attempts: 1,
             requestId: null,
             sentAt: new \DateTimeImmutable(),
-            cause: $this->cause?->current(),
+            cause: $cause,
             tags: $this->context?->current() ?? [],
+            work: $work,
         ));
         $this->log->flush();
 

@@ -22,6 +22,21 @@ category:
   rejected: Rejected
   unexpected_response: Unexpected response
 
+caused:
+  title: Partner calls
+  sends: '{1} %partner% 1 send|]1,Inf[ %partner% %count% sends'
+  failures: '{1} 1 failure|]1,Inf[ %count% failures'
+  held: '{1} 1 held by the quota|]1,Inf[ %count% held by the quota'
+  problems: '{1} 1 open problem|]1,Inf[ %count% open problems'
+  series: 'sends per %step% · highlighted: held by the quota'
+  all: '{1} The send in Signalbox|]1,Inf[ All %count% sends in Signalbox'
+  col:
+    cause: Cause
+    partner: Partner
+    sends: Sends
+    failures: Failures
+    held: Held
+
 cause:
   none: no cause
   token: token renewal
@@ -252,6 +267,33 @@ sends:
     attempts: '<b>Attempts 2</b> = replayed once after a 401, with a new token'
     retries: No other retry
     masked: Recipients are masked for viewers
+  grouped:
+    by: group by
+    cause: cause
+    endpoint: request
+    none: none
+    sub: '{0} Nothing matches|{1} One group|]1,Inf[ %count% groups'
+    calls: '{1} 1 send|]1,Inf[ %count% sends'
+    caused_by: caused by
+    no_cause: no cause recorded
+    ok: '%count% answered'
+    held: '%count% held'
+    failed: '%count% failed'
+    span: '%from% → %to%'
+    sends: '{1} 1 send →|]1,Inf[ %count% sends →'
+    col:
+      cause: Sends · by cause
+      endpoint: Sends · by request
+      outcome: Outcome
+      failures: Failures
+      p95: p95
+      last: Last send
+      request: Request · partner
+      caused: Cause
+      answers: Answers
+    facts:
+      cause: Grouped by what caused them, a Fluxx run, an API call or a scheduled job, then by request
+      endpoint: Grouped by request, then by what caused them
 
 send:
   request_id: request id

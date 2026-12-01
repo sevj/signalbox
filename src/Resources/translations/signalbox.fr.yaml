@@ -22,6 +22,21 @@ category:
   rejected: Refusé
   unexpected_response: Réponse inattendue
 
+caused:
+  title: Appels partenaires
+  sends: '{1} %partner% 1 envoi|]1,Inf[ %partner% %count% envois'
+  failures: '{1} 1 échec|]1,Inf[ %count% échecs'
+  held: '{1} 1 retenu par le quota|]1,Inf[ %count% retenus par le quota'
+  problems: '{1} 1 problème ouvert|]1,Inf[ %count% problèmes ouverts'
+  series: 'envois par %step% · en évidence : retenus par le quota'
+  all: "{1} L'envoi dans Signalbox|]1,Inf[ Les %count% envois dans Signalbox"
+  col:
+    cause: Cause
+    partner: Partenaire
+    sends: Envois
+    failures: Échecs
+    held: Retenus
+
 cause:
   none: sans cause
   token: renouvellement du jeton
@@ -252,6 +267,33 @@ sends:
     attempts: '<b>Essais 2</b> = la requête a été rejouée une fois après un 401, avec un nouveau jeton'
     retries: Aucune autre relance
     masked: Destinataires masqués pour les lecteurs
+  grouped:
+    by: grouper par
+    cause: cause
+    endpoint: requête
+    none: aucun
+    sub: '{0} Rien ne correspond|{1} Un groupe|]1,Inf[ %count% groupes'
+    calls: '{1} 1 envoi|]1,Inf[ %count% envois'
+    caused_by: causés par
+    no_cause: aucune cause enregistrée
+    ok: '{0,1} %count% réussi|]1,Inf[ %count% réussis'
+    held: '{0,1} %count% retenu|]1,Inf[ %count% retenus'
+    failed: '{0,1} %count% en échec|]1,Inf[ %count% en échec'
+    span: '%from% → %to%'
+    sends: '{1} 1 envoi →|]1,Inf[ %count% envois →'
+    col:
+      cause: Envois · par cause
+      endpoint: Envois · par requête
+      outcome: Issue
+      failures: Échecs
+      p95: p95
+      last: Dernier envoi
+      request: Requête · partenaire
+      caused: Cause
+      answers: Réponses
+    facts:
+      cause: Regroupés par ce qui les a causés, un run Fluxx, un appel d'API ou une tâche planifiée, puis par requête
+      endpoint: Regroupés par requête, puis par ce qui les a causés
 
 send:
   request_id: id de requête

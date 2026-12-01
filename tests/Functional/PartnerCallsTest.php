@@ -10,11 +10,15 @@ use Signalbox\Error\PartnerCallFailed;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Log\SignalboxSchema;
 use Signalbox\Tests\Fixtures\CausedProviders;
+use Signalbox\Tests\Fixtures\CausedWorkProviders;
 use Signalbox\Tests\Fixtures\PartnerResponses;
 use Signalbox\Tests\Fixtures\RunningStep;
 use Signalbox\Tests\Fixtures\TestKernel;
+use Switchyard\Contracts\Correlation\CausedFactsProviderInterface;
 use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
+use Switchyard\Contracts\Correlation\ObjectSectionProviderInterface;
 use Switchyard\Contracts\Reference\ObjectReference;
+use Switchyard\Contracts\Reference\Tone;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -53,9 +57,79 @@ final class PartnerCallsTest extends WebTestCase
         \assert($connection instanceof Connection);
         self::assertSame(['loopline', 'http', 'GET', '/contacts/{id}', 200], $connection->fetchNumeric('SELECT partner, channel, method, endpoint, status FROM signalbox_send'), 'the call is grouped under its declared endpoint');
 
-        $sends = $this->page('/switchyard/signalbox/sends');
+        $sends = $this->page('/switchyard/signalbox/sends?group=none');
         self::assertStringContainsString('/contacts/4711', $sends);
         self::assertStringNotContainsString('secret-key', $sends);
+    }
+
+    public function testAUnitOfWorkIsToldInFactsAndInASectionOfItsPage(): void
+    {
+        $running = self::getContainer()->get(RunningStep::class);
+        \assert($running instanceof RunningStep);
+        $run = new ObjectReference('fluxx', 'run', '412');
+        $running->work = $run;
+        $running->cause = new ObjectReference('fluxx', 'step', '412/contacts_read');
+        $this->client()->request('GET', 'contacts/4711')->getContent();
+        $this->client()->request('GET', 'contacts/4712')->getContent();
+        $running->cause = $running->work = null;
+        $this->flush();
+
+        $providers = self::getContainer()->get(CausedWorkProviders::class);
+        \assert($providers instanceof CausedWorkProviders);
+        $facts = [...$providers->facts][0] ?? self::fail('no facts provider');
+        \assert($facts instanceof CausedFactsProviderInterface);
+        $sections = [...$providers->sections][0] ?? self::fail('no section provider');
+        \assert($sections instanceof ObjectSectionProviderInterface);
+
+        $told = $facts->factsFor($run);
+        self::assertSame(['loopline 2 sends'], array_map(static fn ($fact): string => $fact->text, $told));
+        self::assertSame('/switchyard/signalbox/sends?work=fluxx:run:412&group=cause&partner=loopline', $told[0]->url);
+        self::assertSame([], $facts->factsFor(new ObjectReference('fluxx', 'run', '413')), 'nothing for a run that sent nothing');
+
+        $section = $sections->section($run) ?? self::fail('no section for the run');
+        self::assertSame(['Partner calls', 2, Tone::Neutral], [$section->title, $section->count, $section->tone]);
+        self::assertSame('loopline', $section->cards[0]->title);
+        self::assertSame(['2', '0', '0'], array_map(static fn ($fact): string => $fact->value, \array_slice($section->cards[0]->facts, 0, 3)));
+        self::assertSame(2, array_sum(($section->cards[0]->series ?? self::fail('no series'))->values));
+        $table = $section->table ?? self::fail('no table');
+        self::assertCount(1, $table->rows);
+        self::assertSame(['loopline', '2'], [$table->rows[0]->cells[1]->text, $table->rows[0]->cells[2]->text]);
+        self::assertSame('All 2 sends in Signalbox', $section->urlLabel);
+        self::assertNull($sections->section(new ObjectReference('fluxx', 'run', '413')));
+    }
+
+    public function testTheSendsAreGroupedByTheirUnitOfWorkThenByRequest(): void
+    {
+        $running = self::getContainer()->get(RunningStep::class);
+        \assert($running instanceof RunningStep);
+        $running->work = new ObjectReference('fluxx', 'run', '412');
+        $running->cause = new ObjectReference('fluxx', 'step', '412/contacts_read');
+        $this->client()->request('GET', 'contacts/4711')->getContent();
+        $this->client()->request('GET', 'contacts/4712')->getContent();
+        $running->cause = new ObjectReference('fluxx', 'step', '412/contacts_write');
+        $this->client()->request('POST', 'contacts')->getContent();
+        $running->cause = $running->work = null;
+        $this->client()->request('GET', 'contacts/1')->getContent();
+        $this->flush();
+
+        $connection = self::getContainer()->get('signalbox_test.connection');
+        \assert($connection instanceof Connection);
+        self::assertSame(['fluxx:step:412/contacts_read', 'fluxx:run:412'], $connection->fetchNumeric('SELECT cause, work FROM signalbox_send ORDER BY sent_at, id'));
+
+        $byCause = $this->page('/switchyard/signalbox/sends');
+        self::assertSame(2, substr_count($byCause, '<details class="sb-group'), 'one group for the run, one for the sends without a cause');
+        self::assertStringContainsString('data-refresh-keep="cause:fluxx:run:412"', $byCause);
+        self::assertStringContainsString('<b class="n">3 sends</b>', $byCause);
+        self::assertStringContainsString('<span class="sb-req"><b>GET</b> /contacts/{id}</span>', $byCause);
+        self::assertStringContainsString('200 × 2', $byCause);
+        self::assertStringContainsString('no cause recorded', $byCause);
+
+        $byRequest = $this->page('/switchyard/signalbox/sends?group=endpoint');
+        self::assertStringContainsString('data-refresh-keep="endpoint:loopline GET /contacts/{id}"', $byRequest);
+        self::assertStringContainsString('data-refresh-keep="endpoint:loopline POST /contacts"', $byRequest);
+
+        $list = $this->page('/switchyard/signalbox/sends?work=fluxx:run:412&endpoint=/contacts/{id}&method=GET');
+        self::assertSame(2, substr_count($list, 'class="sy-tr" role="row" href='), 'the link of a request lands on its sends, as a list');
     }
 
     public function testARefusalIsThrownInThePartnersWordsAndOpensAProblem(): void

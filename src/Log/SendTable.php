@@ -39,6 +39,7 @@ final class SendTable
         $table->addColumn('attempts', Types::SMALLINT);
         $table->addColumn('request_id', Types::STRING, ['length' => 64, 'notnull' => false]);
         $table->addColumn('cause', Types::STRING, ['length' => 255, 'notnull' => false]);
+        $table->addColumn('work', Types::STRING, ['length' => 255, 'notnull' => false]);
         $table->addColumn('tags', Types::JSON, ['notnull' => false]);
         $table->addColumn('body_excerpt', Types::TEXT, ['notnull' => false]);
         $table->addColumn('sent_at', UtcDateTimeImmutableType::NAME);
@@ -51,6 +52,7 @@ final class SendTable
         $table->addIndex(['sent_at'], $tables->prefix.'send_sent_at');
         $table->addIndex(['problem_id', 'sent_at'], $tables->prefix.'send_problem');
         $table->addIndex(['cause'], $tables->prefix.'send_cause');
+        $table->addIndex(['work', 'sent_at'], $tables->prefix.'send_work');
         $table->addIndex(['request_id'], $tables->prefix.'send_request');
         // A problem resolved long ago is purged; the sends it grouped, if any are left, lose the link.
         $table->addForeignKeyConstraint($tables->problem, ['problem_id'], ['id'], ['onDelete' => 'SET NULL'], $tables->prefix.'send_problem_fk');

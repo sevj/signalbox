@@ -112,7 +112,7 @@
 <dt>{{ 'partner.kv.message'|trans }}</dt><dd>{{ s.message_paths is empty ? 'partner.kv.usual_places'|trans : s.message_paths|join(', ') }}</dd>
 <dt>{{ 'partner.kv.bodies'|trans }}</dt><dd>{{ ('partner.bodies.' ~ s.bodies)|trans }}</dd>
 <dt>{{ 'partner.kv.request_id'|trans }}</dt><dd>{{ s.request_id_header ?? '—' }}</dd>
-<dt>{{ 'partner.kv.retries'|trans }}</dt><dd>{{ 'partner.kv.no_retries'|trans }}</dd>
+<dt>{{ 'partner.kv.retries'|trans }}</dt><dd>{{ 'partner.kv.no_retries'|trans|sy_products }}</dd>
 </dl></div>
 </section>
 

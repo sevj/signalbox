@@ -6,11 +6,18 @@
 {% block search_placeholder %}{{ 'sends.search'|trans }}{% endblock %}
 {% block body %}
 <div class="sy-head">
-<div><h1>{{ 'sends.title'|trans }}</h1><div class="sub" data-refresh-region="sub">{{ 'sends.sub'|trans({'%count%': rows|length}) }}{% if page > 1 %} · {{ 'sends.page'|trans({'%page%': page}) }}{% endif %}</div></div>
+<div><h1>{{ 'sends.title'|trans }}</h1><div class="sub" data-refresh-region="sub">{{ (group == 'none' ? 'sends.sub' : 'sends.grouped.sub')|trans({'%count%': rows|length}) }}{% if page > 1 %} · {{ 'sends.page'|trans({'%page%': page}) }}{% endif %}</div></div>
 <div class="sy-actions">{{ sy_live() }}</div>
 </div>
 
 <form class="sy-filters" method="get" action="{{ path('signalbox_sends') }}">
+{% if groups is not empty %}
+<div class="sy-segs" role="group" aria-label="{{ 'sends.grouped.by'|trans }}">
+<span class="sy-seg sy-mu" aria-hidden="true">{{ 'sends.grouped.by'|trans }}</span>
+{% for g in groups %}<a class="sy-seg{{ group == g ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({group: g, page: 1})) }}"{% if group == g %} aria-current="true"{% endif %}>{{ ('sends.grouped.' ~ g)|trans }}</a>{% endfor %}
+</div>
+<input type="hidden" name="group" value="{{ group }}">
+{% endif %}
 <div class="sy-segs" role="group" aria-label="{{ 'filter.channel'|trans }}">
 <a class="sy-seg{{ filters.channel is null ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({channel: ''})) }}">{{ 'filter.all'|trans }}</a>
 {% for channel in channels %}<a class="sy-seg{{ filters.channel == channel ? ' sel' : '' }}" href="{{ path('signalbox_sends', app.request.query.all|merge({channel: channel})) }}">{{ ('channel.' ~ channel)|trans|lower }}</a>{% endfor %}
@@ -21,10 +28,15 @@
 <label class="sy-flt{{ filters.category ? ' on' : '' }}">{{ 'filter.category'|trans }} <select name="category" data-autosubmit><option value="">{{ 'filter.all'|trans }}</option>{% for c in categories %}<option value="{{ c.value }}"{{ filters.category == c.value ? ' selected' : '' }}>{{ ('category.' ~ c.value)|trans|lower }}</option>{% endfor %}</select></label>
 <label class="sy-flt{{ filters.period != '24h' ? ' on' : '' }}">{{ 'filter.period'|trans }} <select name="period" data-autosubmit>{% for period in periods %}<option value="{{ period }}"{{ filters.period == period ? ' selected' : '' }}>{{ ('filter.periods.' ~ period)|trans }}</option>{% endfor %}</select></label>
 <label class="sy-flt query{{ filters.tag ? ' on' : '' }}">{{ 'filter.tag'|trans }} <input type="text" name="tag" value="{{ filters.tag }}" placeholder="{{ 'filter.tag_placeholder'|trans }}"></label>
-{% if filters.cause %}<input type="hidden" name="cause" value="{{ filters.cause }}"><span class="sy-flt on">{{ 'filter.cause'|trans }} <b>{{ filters.cause }}</b> <a class="x" href="{{ path('signalbox_sends', app.request.query.all|merge({cause: ''})) }}" aria-label="{{ 'filter.clear'|trans }}">×</a></span>{% endif %}
+{% if filters.cause %}<input type="hidden" name="cause" value="{{ filters.cause }}"><span class="sy-flt on">{{ 'filter.cause'|trans }} {{ sb.cause(filters.cause, true) }} <a class="x" href="{{ path('signalbox_sends', app.request.query.all|merge({cause: ''})) }}" aria-label="{{ 'filter.clear'|trans }}">×</a></span>{% endif %}
+{% if filters.work %}<input type="hidden" name="work" value="{{ filters.work }}"><span class="sy-flt on">{{ 'filter.cause'|trans }} {{ filters.work == 'none' ? ('sends.grouped.no_cause'|trans) : sb.cause(filters.work, true) }} <a class="x" href="{{ path('signalbox_sends', app.request.query.all|merge({work: ''})) }}" aria-label="{{ 'filter.clear'|trans }}">×</a></span>{% endif %}
+{% if filters.endpoint %}<input type="hidden" name="endpoint" value="{{ filters.endpoint }}">{% if filters.method %}<input type="hidden" name="method" value="{{ filters.method }}">{% endif %}<span class="sy-flt on">{{ 'sends.col.request'|trans|lower }} <b>{{ filters.method }} {{ filters.endpoint }}</b> <a class="x" href="{{ path('signalbox_sends', app.request.query.all|merge({endpoint: '', method: ''})) }}" aria-label="{{ 'filter.clear'|trans }}">×</a></span>{% endif %}
 <noscript><button class="sy-btn sm" type="submit">{{ 'filter.apply'|trans }}</button></noscript>
 </form>
 
+{% if group != 'none' %}
+{{ include('@Signalbox/_send_groups.html.twig') }}
+{% else %}
 <section class="sy-panel" data-refresh-region="list">
 <div class="sy-table-wrap">
 <div class="sy-table" role="table" style="--cols: 80px 76px minmax(140px, 1fr) minmax(240px, 2fr) 72px 112px 90px 88px minmax(220px, 1.4fr); --min: 0">
@@ -52,4 +64,5 @@
 {% if page > 1 or has_next %}<div class="sy-foot"><span></span><nav class="sy-pages" aria-label="{{ 'sends.pages'|trans }}">{% if page > 1 %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page - 1})) }}" aria-label="{{ 'sends.newer'|trans }}">‹</a>{% else %}<span aria-disabled="true">‹</span>{% endif %}<span aria-current="page">{{ page }}</span>{% if has_next %}<a href="{{ path('signalbox_sends', app.request.query.all|merge({page: page + 1})) }}" aria-label="{{ 'sends.older'|trans }}">›</a>{% else %}<span aria-disabled="true">›</span>{% endif %}</nav></div>{% endif %}
 <div class="sy-facts"><span>{{ 'sends.facts.attempts'|trans|raw }}</span><span>{{ 'sends.facts.retries'|trans }}</span>{% if mask %}<span>{{ 'sends.facts.masked'|trans }}</span>{% endif %}</div>
 </section>
+{% endif %}
 {% endblock %}

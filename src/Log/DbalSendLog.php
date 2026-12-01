@@ -59,6 +59,7 @@ final class DbalSendLog implements SendLogInterface
                 'attempts' => $send->attempts,
                 'request_id' => $send->requestId,
                 'cause' => $send->cause,
+                'work' => $send->work,
                 'tags' => [] !== $send->tags ? json_encode($send->tags, \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR) : null,
                 'body_excerpt' => $send->bodyExcerpt,
                 'sent_at' => Problems::time($send->sentAt),
