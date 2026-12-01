@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
+### Added
+- The partner APIs, sends and callers pages refresh themselves live, as the home page does: the live indicator
+  in their header reloads the figures, the subtitle and the list every 5 seconds, and pauses on demand. The
+  filters of the sends page are kept as they are while the list under them is refreshed. It needs
+  switchyard-ui 1.6.1, whose page filter keeps filtering the rows a refresh puts in place.
+
+### Fixed
+- The partner APIs page shows each partner's call count in full: the calls column was narrower than its
+  sparkline and the count beside it, so the count was cut to its first digit.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
