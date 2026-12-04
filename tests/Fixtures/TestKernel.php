@@ -26,6 +26,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_it
 final class TestKernel extends Kernel
 {
     use MicroKernelTrait;
+    use RestoresExceptionHandler;
 
     public function registerBundles(): iterable
     {
