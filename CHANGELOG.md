@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+- A call that carries its own `Authorization` (the header, `auth_bearer` or `auth_basic`) keeps it instead of having it
+  replaced by the partner's credentials, and is not replayed after a 401. An API called as the application and with its
+  users' tokens needs one partner instead of two.
+
+### Upgrade notes
+- If your code still sets an `Authorization` on a partner's calls and counted on Signalbox to replace it, remove it.
+
 ## [1.3.1] - 2026-12-04
 
 ### Changed

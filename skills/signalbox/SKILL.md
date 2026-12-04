@@ -35,6 +35,8 @@ A token is renewed `renew_before` seconds (60 by default) before it expires, and
 
 Other `auth` types: `api_key` (`name`, `value`, `in: header|query`), `bearer` (`token`), `basic` (`username`, `password`), `provider` (`service`: your `Signalbox\Auth\TokenProviderInterface` for anything else). Put every secret in an environment variable. Set `expires_at` on static credentials so the health checks warn before they expire.
 
+A call that carries its own `Authorization` (the header, `auth_bearer`, `auth_basic`) keeps it: use the same partner for calls made with a user's token.
+
 Use it by injecting `HttpClientInterface` with the partner's name in the argument: `$crmClient` for `crm`.
 
 ```php

@@ -39,6 +39,13 @@ Times are date columns written and read in UTC, to the second; sends within the 
 order through their id, a UUID v7. Tags, recipients, attachments and a message's timeline are `json`
 columns. A send's message, file and answers go with it when the retention deletes it.
 
+### A user's own token
+
+A call that carries its own `Authorization` (the header, `auth_bearer` or `auth_basic`) keeps it: the partner's
+credentials are not added, and a 401 neither renews the token nor replays the call. One client then serves an
+API called both as the application and as its users. An API key sent in another header or in the query is
+still added.
+
 ### Its quotas
 
 ```yaml

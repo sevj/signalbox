@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Tests\Unit\Http;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
@@ -292,6 +293,52 @@ final class PartnerClientTest extends TestCase
         $response->getContent(false);
         self::assertSame(['GET /tracking/1'], $this->calls);
         self::assertSame(1, $this->log->last()->attempts);
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('callerCredentials')]
+    public function testACallKeepsItsOwnAuthorization(array $options, string $expected): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => new JsonMockResponse(['auth' => $this->header($sent, 'authorization')]));
+
+        self::assertSame(['auth' => $expected], $client->request('GET', '/me', $options)->toArray());
+        self::assertSame(['GET /me'], $this->calls, 'No token is asked for it.');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function callerCredentials(): iterable
+    {
+        yield 'header' => [['headers' => ['Authorization' => 'Bearer user']], 'Bearer user'];
+        yield 'header in lower case' => [['headers' => ['authorization' => 'Bearer user']], 'Bearer user'];
+        yield 'header line' => [['headers' => ['Authorization: Bearer user']], 'Bearer user'];
+        yield 'auth_bearer' => [['auth_bearer' => 'user'], 'Bearer user'];
+        yield 'auth_basic' => [['auth_basic' => ['id', 'secret']], 'Basic '.base64_encode('id:secret')];
+    }
+
+    public function testA401OnACallsOwnAuthorizationKeepsThePartnersToken(): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => match (true) {
+            str_ends_with($url, '/oauth/token') => new JsonMockResponse(['access_token' => 'tok', 'expires_in' => 3600]),
+            'Bearer user' === $this->header($sent, 'authorization') => new JsonMockResponse([], ['http_code' => 401]),
+            default => new JsonMockResponse([]),
+        });
+
+        $client->request('GET', '/contacts')->toArray();
+        self::assertSame(401, $client->request('GET', '/me', ['auth_bearer' => 'user'])->getStatusCode());
+        $client->request('GET', '/contacts')->toArray();
+
+        self::assertSame(['POST /oauth/token', 'GET /contacts', 'GET /me', 'GET /contacts'], $this->calls);
+    }
+
+    public function testAnApiKeyIsSentNextToTheCallsOwnAuthorization(): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => new JsonMockResponse([$this->header($sent, 'authorization'), $this->header($sent, 'x-api-key')]), ['type' => 'api_key', 'name' => 'X-Api-Key', 'value' => 'secret']);
+
+        self::assertSame(['Bearer user', 'secret'], $client->request('GET', '/me', ['auth_bearer' => 'user'])->toArray());
     }
 
     public function testSecretsInTheQueryAreNotLogged(): void

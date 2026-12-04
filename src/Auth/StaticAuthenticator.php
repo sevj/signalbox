@@ -43,6 +43,10 @@ final readonly class StaticAuthenticator implements AuthenticatorInterface
             return $options;
         }
 
+        if ('authorization' === strtolower($this->name) && CallerCredentials::in($options)) {
+            return $options;
+        }
+
         $headers = \is_array($options['headers'] ?? null) ? $options['headers'] : [];
         $headers[$this->name] = $this->value;
         $options['headers'] = $headers;

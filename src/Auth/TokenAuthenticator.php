@@ -13,13 +13,25 @@ final readonly class TokenAuthenticator implements AuthenticatorInterface
 {
     private const string SENT = 'signalbox_token';
 
-    public function __construct(private TokenManager $tokens)
+    /**
+     * @param bool $customHeader the provider may send its token in another header than Authorization
+     */
+    public function __construct(private TokenManager $tokens, private bool $customHeader = false)
     {
     }
 
     public function authenticate(array $options): array
     {
+        $own = CallerCredentials::in($options);
+        if ($own && !$this->customHeader) {
+            return $options;
+        }
+
         $token = $this->tokens->current();
+        if ($own && 'authorization' === strtolower($token->header)) {
+            return $options;
+        }
+
         $headers = \is_array($options['headers'] ?? null) ? $options['headers'] : [];
         $headers[$token->header] = $token->headerValue();
         $options['headers'] = $headers;

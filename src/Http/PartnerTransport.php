@@ -141,7 +141,8 @@ final class PartnerTransport implements HttpClientInterface
                 if ($chunk->isFirst()) {
                     $status = $context->getStatusCode();
 
-                    if (401 === $status && null !== $this->auth && 1 === $call->attempts && $replayable && $this->auth->invalidate($sent)) {
+                    // Unchanged options: the call carried its own credentials, a new token would not help it.
+                    if (401 === $status && null !== $this->auth && $sent !== $options && 1 === $call->attempts && $replayable && $this->auth->invalidate($sent)) {
                         try {
                             $renewed = $this->auth->authenticate($options);
                         } catch (\Throwable $e) {

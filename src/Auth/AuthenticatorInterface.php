@@ -14,7 +14,7 @@ interface AuthenticatorInterface
     /**
      * @param array<string, mixed> $options HttpClient options
      *
-     * @return array<string, mixed> the options with the credentials
+     * @return array<string, mixed> the options with the credentials, unchanged when the call carries its own
      */
     public function authenticate(array $options): array;
 

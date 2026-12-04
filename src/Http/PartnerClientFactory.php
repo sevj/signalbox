@@ -108,6 +108,6 @@ final class PartnerClientFactory
         $defaultTtl = \is_int($auth['default_ttl'] ?? null) ? $auth['default_ttl'] : 3600;
         $failureTtl = \is_int($auth['failure_ttl'] ?? null) ? $auth['failure_ttl'] : 10;
 
-        return new TokenAuthenticator($this->tokens[$partner] = new TokenManager($partner, $provider, $plain, $this->cache, $this->locks, $renewBefore, $defaultTtl, $failureTtl));
+        return new TokenAuthenticator($this->tokens[$partner] = new TokenManager($partner, $provider, $plain, $this->cache, $this->locks, $renewBefore, $defaultTtl, $failureTtl), 'provider' === $auth['type']);
     }
 }
