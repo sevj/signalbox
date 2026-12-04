@@ -176,7 +176,7 @@ final readonly class PartnerFilesystem implements FilesystemOperator
             url: 'file:'.$path.(null !== $target ? ' → '.$target : ''),
             endpoint: $this->redactor->file($path),
             status: null,
-            category: null !== $error ? self::category($message ?? '') : null,
+            category: null !== $error ? self::category($message) : null,
             errorCode: null !== $error ? (new \ReflectionClass($error))->getShortName() : null,
             errorMessage: $message,
             durationMs: (int) round((hrtime(true) - $started) / 1e6),

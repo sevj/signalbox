@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Tests\Unit\Http;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Context\CurrentCause;
 use Signalbox\Context\SendContext;
@@ -15,6 +16,7 @@ use Signalbox\Error\PartnerTransportFailed;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Log\Redactor;
+use Signalbox\Log\Send;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
 use Switchyard\Contracts\Failure\CategorizedFailure;
@@ -294,6 +296,92 @@ final class PartnerClientTest extends TestCase
         self::assertSame(1, $this->log->last()->attempts);
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('callerCredentials')]
+    public function testACallKeepsItsOwnAuthorization(array $options, string $expected): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => new JsonMockResponse(['auth' => $this->header($sent, 'authorization')]));
+
+        self::assertSame(['auth' => $expected], $client->request('GET', '/me', $options)->toArray());
+        self::assertSame(['GET /me'], $this->calls, 'No token is asked for it.');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function callerCredentials(): iterable
+    {
+        yield 'header' => [['headers' => ['Authorization' => 'Bearer user']], 'Bearer user'];
+        yield 'header in lower case' => [['headers' => ['authorization' => 'Bearer user']], 'Bearer user'];
+        yield 'header line' => [['headers' => ['Authorization: Bearer user']], 'Bearer user'];
+        yield 'auth_bearer' => [['auth_bearer' => 'user'], 'Bearer user'];
+        yield 'auth_basic' => [['auth_basic' => ['id', 'secret']], 'Basic '.base64_encode('id:secret')];
+    }
+
+    public function testA401OnACallsOwnAuthorizationKeepsThePartnersToken(): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => match (true) {
+            str_ends_with($url, '/oauth/token') => new JsonMockResponse(['access_token' => 'tok', 'expires_in' => 3600]),
+            'Bearer user' === $this->header($sent, 'authorization') => new JsonMockResponse([], ['http_code' => 401]),
+            default => new JsonMockResponse([]),
+        });
+
+        $client->request('GET', '/contacts')->toArray();
+        self::assertSame(401, $client->request('GET', '/me', ['auth_bearer' => 'user'])->getStatusCode());
+        $client->request('GET', '/contacts')->toArray();
+
+        self::assertSame(['POST /oauth/token', 'GET /contacts', 'GET /me', 'GET /contacts'], $this->calls);
+    }
+
+    public function testAnApiKeyIsSentNextToTheCallsOwnAuthorization(): void
+    {
+        $client = $this->client(fn (string $method, string $url, array $sent): ResponseInterface => new JsonMockResponse([$this->header($sent, 'authorization'), $this->header($sent, 'x-api-key')]), ['type' => 'api_key', 'name' => 'X-Api-Key', 'value' => 'secret']);
+
+        self::assertSame(['Bearer user', 'secret'], $client->request('GET', '/me', ['auth_bearer' => 'user'])->toArray());
+    }
+
+    public function testAnExpectedStatusIsLoggedAsAnsweredAndStillThrown(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse(['message' => 'Unknown contact'], ['http_code' => 404]), ['type' => 'none'], [404]);
+
+        try {
+            $client->request('GET', '/contacts/1')->toArray();
+            self::fail('Reading the response must throw.');
+        } catch (PartnerClientFailed $e) {
+            self::assertSame(Category::Rejected, $e->category);
+            self::assertSame('Unknown contact', $e->partnerMessage);
+        }
+
+        $send = $this->log->last();
+        self::assertSame(404, $send->status);
+        self::assertFalse($send->failed());
+        self::assertNull($send->errorMessage);
+    }
+
+    public function testAnotherStatusStaysAFailure(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([], ['http_code' => 400]), ['type' => 'none'], [404]);
+
+        $client->request('GET', '/contacts/1')->getContent(false);
+
+        self::assertSame(Category::Rejected, $this->log->last()->category);
+    }
+
+    public function testTheTokenEndpointHasNoExpectedStatus(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([], ['http_code' => 404]), null, [404]);
+
+        try {
+            $client->request('GET', '/contacts/1');
+            self::fail('No token, no call.');
+        } catch (PartnerTransportFailed) {
+        }
+
+        self::assertSame([], array_filter($this->log->sends, static fn (Send $send): bool => !$send->failed()));
+    }
+
     public function testSecretsInTheQueryAreNotLogged(): void
     {
         $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([]), ['type' => 'api_key', 'name' => 'api_key', 'value' => 'secret', 'in' => 'query']);
@@ -307,8 +395,9 @@ final class PartnerClientTest extends TestCase
     /**
      * @param \Closure(string, string, array<string, mixed>): ResponseInterface $handler
      * @param array<string, mixed>|null                                         $auth
+     * @param list<int>                                                         $expected
      */
-    private function client(\Closure $handler, ?array $auth = null): PartnerHttpClient
+    private function client(\Closure $handler, ?array $auth = null, array $expected = []): PartnerHttpClient
     {
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($handler): ResponseInterface {
             $this->calls[] = $method.' '.parse_url($url, \PHP_URL_PATH);
@@ -333,6 +422,7 @@ final class PartnerClientTest extends TestCase
             'timeout' => null,
             'headers' => [],
             'request_id_header' => 'X-Request-Id',
+            'expected_statuses' => $expected,
             'auth' => $auth ?? ['type' => 'client_credentials', 'token_url' => 'https://crm.example/oauth/token', 'client_id' => 'id', 'client_secret' => 'secret'],
             'errors' => ['message' => [], 'code' => []],
             'log' => ['bodies' => 'none', 'redact' => []],

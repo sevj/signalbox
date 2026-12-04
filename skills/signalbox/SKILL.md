@@ -20,6 +20,7 @@ signalbox:
             timeout: 10
             paths: ['POST /contacts', 'GET /contacts/{id}', 'PUT /contacts/{id}']   # group calls and problems by endpoint
             limits: ['60/minute', '10000/day']    # the partner's quotas
+            expected_statuses: [404]              # normal answers, not failures (reading them still throws)
             health_path: me                        # what "Test the connection" calls
             auth:
                 type: client_credentials           # none, api_key, bearer, basic, client_credentials, provider
@@ -34,6 +35,8 @@ signalbox:
 A token is renewed `renew_before` seconds (60 by default) before it expires, and lives `default_ttl` seconds when the partner gives no `expires_in`. With short-lived tokens (60 s), lower `renew_before` (10), or a new token is fetched before every call: the partner's token calls show in the sends.
 
 Other `auth` types: `api_key` (`name`, `value`, `in: header|query`), `bearer` (`token`), `basic` (`username`, `password`), `provider` (`service`: your `Signalbox\Auth\TokenProviderInterface` for anything else). Put every secret in an environment variable. Set `expires_at` on static credentials so the health checks warn before they expire.
+
+A call that carries its own `Authorization` (the header, `auth_bearer`, `auth_basic`) keeps it: use the same partner for calls made with a user's token.
 
 Use it by injecting `HttpClientInterface` with the partner's name in the argument: `$crmClient` for `crm`.
 

@@ -39,6 +39,25 @@ Times are date columns written and read in UTC, to the second; sends within the 
 order through their id, a UUID v7. Tags, recipients, attachments and a message's timeline are `json`
 columns. A send's message, file and answers go with it when the retention deletes it.
 
+### A user's own token
+
+A call that carries its own `Authorization` (the header, `auth_bearer` or `auth_basic`) keeps it: the partner's
+credentials are not added, and a 401 neither renews the token nor replays the call. One client then serves an
+API called both as the application and as its users. An API key sent in another header or in the query is
+still added.
+
+### Errors that are answers
+
+```yaml
+signalbox:
+  partners:
+    crm:
+      expected_statuses: [404]     # the CRM does not know this contact
+```
+
+These statuses are logged as answered: they do not count in the failure rate and open no problem. The code sees
+no difference, reading such a response still throws. Any 4xx can be expected, except 401 and 429.
+
 ### Its quotas
 
 ```yaml

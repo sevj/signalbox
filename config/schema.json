@@ -3606,6 +3606,13 @@
                                     },
                                     "description": "The endpoints the client calls, as templates relative to base_uri (\"PUT /stock/{sku}\", \"/contacts/{id}\"): a call is grouped under its endpoint, whatever its identifiers, and its problems with it."
                                 },
+                                "expected_statuses": {
+                                    "$ref": "#/$defs/types/array_null",
+                                    "items": {
+                                        "$ref": "#/$defs/types/integer"
+                                    },
+                                    "description": "Error statuses that are normal answers of this partner (404 when it does not know an object): logged as answered, not as failures, and no problem is opened. Reading the response still throws."
+                                },
                                 "limits": {
                                     "$ref": "#/$defs/types/array_null",
                                     "items": {
