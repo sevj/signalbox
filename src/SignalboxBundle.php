@@ -465,7 +465,7 @@ final class SignalboxBundle extends AbstractBundle
             $clientKeys,
             $fileKeys,
             array_map(static fn (array $file): ?string => $file['expires_at'], $config['files']),
-        ])->tag('switchyard.partner_section_provider');
+        ])->tag('switchyard.partner_section_provider')->tag('kernel.reset', ['method' => 'reset']);
         self::withTables($services, [Board::class, Outbound::class, Callers::class, SignalboxNavigation::class, SignalboxSearch::class, SignalboxActivity::class, SignalboxReferences::class, SignalboxCausedWork::class]);
 
         if ($builder->getParameter(self::SECURITY)) {

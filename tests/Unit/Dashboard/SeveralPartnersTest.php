@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Signalbox\Tests\Unit\Dashboard;
+
+use Doctrine\DBAL\Configuration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use PHPUnit\Framework\TestCase;
+use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
+use Signalbox\Error\Category;
+use Signalbox\Health\HealthCheck;
+use Signalbox\Health\HealthChecks;
+use Signalbox\Http\PartnerClientFactory;
+use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\DbalSendLog;
+use Signalbox\Log\Problems;
+use Signalbox\Log\Send;
+use Signalbox\Log\SignalboxSchema;
+use Signalbox\Tests\Fixtures\CountingMiddleware;
+use Symfony\Component\DependencyInjection\ServiceLocator;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Translation\IdentityTranslator;
+
+/**
+ * Several partners read together: each keeps its own figures, and more partners take no more queries.
+ */
+final class SeveralPartnersTest extends TestCase
+{
+    private Connection $connection;
+    private CountingMiddleware $counter;
+    private DbalSendLog $log;
+
+    protected function setUp(): void
+    {
+        $this->counter = new CountingMiddleware();
+        $this->connection = DriverManager::getConnection(['driver' => 'pdo_sqlite', 'memory' => true], (new Configuration())->setMiddlewares([$this->counter]));
+        (new SignalboxSchema($this->connection))->apply();
+        $this->log = new DbalSendLog($this->connection, new Problems($this->connection));
+    }
+
+    public function testEachPartnerKeepsItsOwnFigures(): void
+    {
+        $this->send('a', '-10 minutes', duration: 100);
+        $this->send('a', '-5 minutes', Category::PartnerFailure, 503, 900);
+        $this->send('b', '-3 hours');
+        $this->send('b', '-2 hours', Category::Rejected, 422);
+        $this->log->flush();
+
+        $rows = $this->board(3)->rows(['a', 'b', 'c'], new \DateTimeImmutable());
+
+        self::assertSame([2, 1, 900, 1], [$rows['a']['calls'], $rows['a']['failures'], $rows['a']['p95'], $rows['a']['problems']]);
+        self::assertSame([0, 0, null, 1], [$rows['b']['calls'], $rows['b']['failures'], $rows['b']['p95'], $rows['b']['problems']], 'nothing in the last hour');
+        self::assertIsArray($rows['a']['last_failure']);
+        self::assertSame('partner_failure', $rows['a']['last_failure']['category']);
+        self::assertIsArray($rows['b']['last_failure']);
+        self::assertSame('rejected', $rows['b']['last_failure']['category'], 'the last failure is kept past the hour');
+        self::assertNull($rows['c']['last_failure']);
+        self::assertIsArray($rows['c']['auth']);
+        self::assertSame('unknown', $rows['c']['auth']['state']);
+    }
+
+    public function testRefusedCredentialsAreThoseOfAPartnerThatHasNotAnsweredSince(): void
+    {
+        $this->send('a', '-10 minutes');
+        $this->send('a', '-5 minutes', Category::Auth, 401);
+        $this->send('b', '-10 minutes', Category::Auth, 401);
+        $this->send('b', '-5 minutes');
+        $this->send('c', '-1 hour', Category::Auth, 401);
+        $this->log->flush();
+
+        $checks = [];
+        foreach ($this->checks(3)->all() as $check) {
+            $checks[$check->id] = $check->status;
+        }
+
+        self::assertSame(HealthCheck::CRITICAL, $checks['credentials.a']);
+        self::assertSame(HealthCheck::OK, $checks['credentials.b'], 'it answered since');
+        self::assertSame(HealthCheck::OK, $checks['credentials.c'], 'refused more than 15 minutes ago');
+    }
+
+    public function testMorePartnersTakeNoMoreQueries(): void
+    {
+        foreach (range('a', 'h') as $partner) {
+            $this->send($partner, '-10 minutes');
+            $this->send($partner, '-5 minutes', Category::Auth, 401);
+        }
+        $this->log->flush();
+
+        self::assertSame($this->queries(fn () => $this->checks(1)->all()), $this->queries(fn () => $this->checks(8)->all()));
+        self::assertSame(
+            $this->queries(fn () => $this->board(1)->partners(new \DateTimeImmutable())),
+            $this->queries(fn () => $this->board(8)->partners(new \DateTimeImmutable())),
+        );
+        self::assertSame($this->queries(fn () => $this->sections(1)), $this->queries(fn () => $this->sections(8)));
+    }
+
+    public function testTheSectionsAreReadAgainAfterAReset(): void
+    {
+        $section = $this->section(1);
+        self::assertSame([], $section->section('a')?->issues);
+
+        $this->send('a', '-1 minute', Category::Rejected, 422);
+        $this->log->flush();
+        $section->reset();
+
+        self::assertCount(1, $section->section('a')->issues ?? []);
+    }
+
+    private function queries(callable $read): int
+    {
+        $before = $this->counter->queries;
+        $read();
+
+        return $this->counter->queries - $before;
+    }
+
+    private function sections(int $count): void
+    {
+        $section = $this->section($count);
+        foreach ($section->partnerKeys() as $key) {
+            self::assertNotSame([], $section->section($key)->issues ?? []);
+        }
+    }
+
+    private function section(int $count): SignalboxPartnerSection
+    {
+        $urls = $this->createStub(UrlGeneratorInterface::class);
+        $urls->method('generate')->willReturn('/');
+        $names = \array_slice(range('a', 'h'), 0, $count);
+
+        return new SignalboxPartnerSection($this->board($count), $urls, new IdentityTranslator(), array_combine($names, $names));
+    }
+
+    private function board(int $count): Board
+    {
+        return new Board($this->connection, $this->registry($count));
+    }
+
+    private function checks(int $count): HealthChecks
+    {
+        return new HealthChecks($this->connection, $this->registry($count));
+    }
+
+    private function registry(int $count): PartnerRegistry
+    {
+        $settings = ['base_uri' => 'https://crm.example', 'timeout' => null, 'auth_type' => 'none', 'expires_at' => null, 'bodies' => 'none', 'request_id_header' => null, 'health_path' => null, 'message_paths' => [], 'code_paths' => [], 'renew_before' => 60];
+
+        return new PartnerRegistry(array_fill_keys(\array_slice(range('a', 'h'), 0, $count), $settings), new ServiceLocator([]), (new \ReflectionClass(PartnerClientFactory::class))->newInstanceWithoutConstructor());
+    }
+
+    private function send(string $partner, string $at, ?Category $category = null, int $status = 200, int $duration = 120): void
+    {
+        $this->log->record(new Send(
+            id: bin2hex(random_bytes(8)),
+            partner: $partner,
+            channel: 'http',
+            method: 'GET',
+            url: 'https://crm.example/contacts',
+            endpoint: '/contacts',
+            status: $status,
+            category: $category,
+            errorCode: null,
+            errorMessage: null === $category ? null : 'failed',
+            durationMs: $duration,
+            attempts: 1,
+            requestId: null,
+            sentAt: new \DateTimeImmutable($at),
+        ));
+    }
+}

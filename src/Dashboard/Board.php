@@ -6,10 +6,12 @@ namespace Signalbox\Dashboard;
 
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Files;
+use Signalbox\Log\LastSends;
 use Signalbox\Log\Messages;
 use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
@@ -44,41 +46,111 @@ final readonly class Board
      */
     public function partners(\DateTimeImmutable $now): array
     {
-        $rows = array_map(fn (string $name): array => $this->partnerRow($name, $now), $this->partners->names());
+        $rows = array_values($this->rows($this->partners->names(), $now));
         usort($rows, static fn (array $a, array $b): int => [$b['rank'], $b['failures'], $a['name']] <=> [$a['rank'], $a['failures'], $b['name']]);
 
         return $rows;
     }
 
     /**
-     * A partner client's row of the partners list: calls, failures and sparkline over the last hour, credentials state, open problems.
+     * The rows of the partners list for these clients, in a few queries whatever their number: calls, failures and
+     * sparkline over the last hour, credentials state, open problems.
      *
-     * @return array<string, mixed>
+     * @param list<string> $names
+     *
+     * @return array<string, array<string, mixed>> by client name
      */
-    public function row(string $name, \DateTimeImmutable $now): array
+    public function rows(array $names, \DateTimeImmutable $now): array
     {
-        return $this->partnerRow($name, $now);
+        if ([] === $names) {
+            return [];
+        }
+
+        $sends = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT partner, sent_at, duration_ms, category FROM '.$this->tables->send.' WHERE partner IN (?) AND sent_at >= ?',
+            [$names, Problems::time($now->modify('-60 minutes'))],
+            [ArrayParameterType::STRING, ParameterType::STRING],
+        ) as $send) {
+            $sends[\is_string($send['partner']) ? $send['partner'] : ''][] = $send;
+        }
+        $last = new LastSends($this->connection, $this->tables);
+        $failures = $last->failures($names);
+        $successes = $last->successes($names);
+        $problems = $this->openCounts($names);
+
+        $rows = [];
+        foreach ($names as $name) {
+            $rows[$name] = $this->partnerRow($name, $sends[$name] ?? [], $failures[$name] ?? null, $successes[$name] ?? null, $problems[$name] ?? 0, $now);
+        }
+
+        return $rows;
     }
 
     /**
-     * A file partner over the last 24 hours: operations, failures, the last successful drop, open problems.
+     * File partners over the last 24 hours: operations, failures, the last successful drop.
      *
-     * @return array{operations: int, failures: int, last: \DateTimeImmutable|null, problems: int}
+     * @param list<string> $names
+     *
+     * @return array<string, array{operations: int, failures: int, last: \DateTimeImmutable|null}> by file partner name
      */
-    public function files(string $name, \DateTimeImmutable $now): array
+    public function files(array $names, \DateTimeImmutable $now): array
     {
-        $counts = $this->connection->fetchAssociative(
-            'SELECT COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND sent_at >= ?",
-            [$name, Problems::time($now->modify('-24 hours'))],
-        ) ?: [];
-        $last = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND channel = 'file' AND method = 'WRITE' AND category IS NULL", [$name]);
+        if ([] === $names) {
+            return [];
+        }
 
-        return [
-            'operations' => $this->int($counts['n'] ?? 0),
-            'failures' => $this->int($counts['failed'] ?? 0),
-            'last' => \is_string($last) ? $this->time($last) : null,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
-        ];
+        $counts = $this->connection->fetchAllAssociativeIndexed(
+            'SELECT partner, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed FROM '.$this->tables->send." WHERE partner IN (?) AND channel = 'file' AND sent_at >= ? GROUP BY partner",
+            [$names, Problems::time($now->modify('-24 hours'))],
+            [ArrayParameterType::STRING, ParameterType::STRING],
+        );
+        $drops = (new LastSends($this->connection, $this->tables))->drops($names);
+
+        $files = [];
+        foreach ($names as $name) {
+            $files[$name] = [
+                'operations' => $this->int($counts[$name]['n'] ?? 0),
+                'failures' => $this->int($counts[$name]['failed'] ?? 0),
+                'last' => isset($drops[$name]) ? $this->time($drops[$name]) : null,
+            ];
+        }
+
+        return $files;
+    }
+
+    /**
+     * The open problems of several partners, the last seen first, without the causes the problems' screen counts.
+     *
+     * @param list<string> $names
+     *
+     * @return array<string, list<array<string, mixed>>> by partner name
+     */
+    public function openProblems(array $names): array
+    {
+        if ([] === $names) {
+            return [];
+        }
+
+        $problems = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT * FROM (SELECT id, partner, category, method, endpoint, last_message, occurrences, first_seen, last_seen, ROW_NUMBER() OVER (PARTITION BY partner ORDER BY last_seen DESC, id) AS position FROM '.$this->tables->problem.' WHERE partner IN (?) AND open_key IS NOT NULL) ranked WHERE position <= '.self::PAGE.' ORDER BY partner, position',
+            [$names],
+            [ArrayParameterType::STRING],
+        ) as $problem) {
+            $problems[\is_string($problem['partner']) ? $problem['partner'] : ''][] = [
+                'id' => $problem['id'],
+                'partner' => $problem['partner'],
+                'category' => $problem['category'],
+                'method' => $problem['method'],
+                'endpoint' => $problem['endpoint'],
+                'message' => $problem['last_message'],
+                'occurrences' => $this->int($problem['occurrences']),
+                'first_seen' => $this->time($problem['first_seen']),
+            ];
+        }
+
+        return $problems;
     }
 
     /**
@@ -110,7 +182,7 @@ final readonly class Board
      */
     public function partner(string $name, \DateTimeImmutable $now): array
     {
-        $row = $this->partnerRow($name, $now);
+        $row = $this->rows([$name], $now)[$name];
         $since = $now->modify('-60 minutes');
 
         $minutes = [];
@@ -278,23 +350,45 @@ final readonly class Board
     }
 
     /**
-     * @return array<string, mixed>
+     * @param list<string> $names
+     *
+     * @return array<string, int> open problems per partner
      */
-    private function partnerRow(string $name, \DateTimeImmutable $now): array
+    private function openCounts(array $names): array
     {
-        $settings = $this->partners->settings($name);
-        $since = Problems::time($now->modify('-60 minutes'));
-
-        $durations = array_map($this->int(...), $this->connection->fetchFirstColumn('SELECT duration_ms FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ? ORDER BY duration_ms', [$name, $since]));
-        $failures = $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ? AND category IS NOT NULL', [$name, $since]));
-        $last = $this->connection->fetchAssociative('SELECT sent_at, category, status, error_code FROM '.$this->tables->send.' WHERE partner = ? AND category IS NOT NULL ORDER BY sent_at DESC, id DESC', [$name]) ?: null;
-        $lastSuccess = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send.' WHERE partner = ? AND category IS NULL', [$name]);
-        $sparkline = array_fill(0, 12, 0);
-        foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?', [$name, $since]) as $at) {
-            ++$sparkline[max(0, min(11, (int) floor(($this->time($at)->getTimestamp() - $now->getTimestamp() + 3600) / 300)))];
+        $counts = [];
+        foreach ($this->connection->fetchAllKeyValue(
+            'SELECT partner, COUNT(*) FROM '.$this->tables->problem.' WHERE partner IN (?) AND open_key IS NOT NULL GROUP BY partner',
+            [$names],
+            [ArrayParameterType::STRING],
+        ) as $partner => $count) {
+            $counts[(string) $partner] = $this->int($count);
         }
 
-        $auth = $this->authState($name, $settings, $last, \is_string($lastSuccess) ? $lastSuccess : null, $now);
+        return $counts;
+    }
+
+    /**
+     * @param list<array<string, mixed>>                                                       $sends of the last hour
+     * @param array{sent_at: string, category: ?string, status: mixed, error_code: mixed}|null $last  the last failure
+     *
+     * @return array<string, mixed>
+     */
+    private function partnerRow(string $name, array $sends, ?array $last, ?string $lastSuccess, int $problems, \DateTimeImmutable $now): array
+    {
+        $settings = $this->partners->settings($name);
+
+        $durations = [];
+        $failures = 0;
+        $sparkline = array_fill(0, 12, 0);
+        foreach ($sends as $send) {
+            $durations[] = $this->int($send['duration_ms']);
+            $failures += null !== $send['category'] ? 1 : 0;
+            ++$sparkline[max(0, min(11, (int) floor(($this->time($send['sent_at'])->getTimestamp() - $now->getTimestamp() + 3600) / 300)))];
+        }
+        sort($durations);
+
+        $auth = $this->authState($name, $settings, $last, $lastSuccess, $now);
         $calls = \count($durations);
         $rate = $calls > 0 ? $failures / $calls : null;
 
@@ -309,7 +403,7 @@ final readonly class Board
             'rate' => $rate,
             'p95' => $calls > 0 ? $durations[(int) min($calls - 1, ceil($calls * 0.95) - 1)] : null,
             'sparkline' => $sparkline,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE partner = ? AND open_key IS NOT NULL', [$name])),
+            'problems' => $problems,
             'last_failure' => null !== $last ? ['at' => $this->time($last['sent_at']), 'category' => $last['category'], 'status' => $last['status'], 'code' => $last['error_code']] : null,
             'rank' => match ($auth['tone']) {
                 'bad' => 3,
