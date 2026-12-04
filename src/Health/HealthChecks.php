@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Signalbox\Health;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Psr\Cache\CacheItemPoolInterface;
 use Signalbox\Error\Category;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\LastSends;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
@@ -63,13 +66,18 @@ final class HealthChecks implements ResetInterface
     {
         $now = new \DateTimeImmutable();
         $checks = [];
-        foreach ($this->partners->names() as $name) {
-            $checks[] = $this->credentials($name, $now);
-            $checks[] = $this->failures($name, $now);
+        $names = $this->partners->names();
+        $recent = $this->recent(array_values(array_unique([...$names, ...array_map(strval(...), array_keys($this->filePartners))])), $now);
+        $refused = array_filter(array_map(static fn (array $calls): ?string => $calls['refused'], $recent), static fn (?string $at): bool => null !== $at);
+        // Only a partner that refused its credentials has a last success to compare with.
+        $successes = (new LastSends($this->connection, $this->tables))->successes(array_values(array_filter($names, static fn (string $name): bool => isset($refused[$name]))));
+        foreach ($names as $name) {
+            $checks[] = $this->credentials($name, $refused[$name] ?? null, $successes[$name] ?? null, $now);
+            $checks[] = $this->failures($name, $recent[$name] ?? null);
         }
         foreach ($this->filePartners as $name => $expiresAt) {
             $checks[] = $this->expiry('credentials.'.$name, $name, $expiresAt, $now) ?? new HealthCheck('credentials.'.$name, 'credentials', HealthCheck::OK, 'health.credentials.ok', [], $name);
-            $checks[] = $this->failures($name, $now);
+            $checks[] = $this->failures($name, $recent[$name] ?? null);
         }
         $checks[] = $this->tokenCache();
         if (null !== $this->limitCache) {
@@ -79,18 +87,49 @@ final class HealthChecks implements ResetInterface
         return $checks;
     }
 
-    private function credentials(string $partner, \DateTimeImmutable $now): HealthCheck
+    /**
+     * Each partner's last 15 minutes: the calls that reached it, those that failed on its side, and when it last
+     * refused the credentials.
+     *
+     * @param list<string> $partners
+     *
+     * @return array<string, array{calls: int, failed: int, refused: ?string}> the partners called since
+     */
+    private function recent(array $partners, \DateTimeImmutable $now): array
+    {
+        if ([] === $partners) {
+            return [];
+        }
+
+        // The partner's health: a call held by a quota never reached it, and a refused content (rejected) or a
+        // request to wait (quota) is the partner answering as it should. Only what went wrong on its side counts.
+        $failing = [Category::Network, Category::Auth, Category::PartnerFailure, Category::UnexpectedResponse];
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT partner, SUM(CASE WHEN error_code = ? THEN 0 ELSE 1 END) AS calls, SUM(CASE WHEN category IN (?) THEN 1 ELSE 0 END) AS failed, MAX(CASE WHEN category = ? THEN sent_at ELSE NULL END) AS refused FROM '.$this->tables->send.' WHERE partner IN (?) AND sent_at >= ? GROUP BY partner',
+            [Send::HELD, array_map(static fn (Category $category): string => $category->value, $failing), Category::Auth->value, $partners, Problems::time($now->modify('-15 minutes'))],
+            [ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING, ArrayParameterType::STRING, ParameterType::STRING],
+        );
+
+        $recent = [];
+        foreach ($rows as $row) {
+            if (\is_string($row['partner'])) {
+                $recent[$row['partner']] = [
+                    'calls' => is_numeric($row['calls']) ? (int) $row['calls'] : 0,
+                    'failed' => is_numeric($row['failed']) ? (int) $row['failed'] : 0,
+                    'refused' => \is_string($row['refused']) ? $row['refused'] : null,
+                ];
+            }
+        }
+
+        return $recent;
+    }
+
+    private function credentials(string $partner, ?string $refused, ?string $success, \DateTimeImmutable $now): HealthCheck
     {
         $id = 'credentials.'.$partner;
         $settings = $this->partners->settings($partner);
-        $since = Problems::time($now->modify('-15 minutes'));
 
-        $refused = $this->connection->fetchOne(
-            'SELECT MAX(sent_at) FROM '.$this->tables->send." WHERE partner = ? AND category = 'auth' AND sent_at >= ?",
-            [$partner, $since],
-        );
-        $success = $this->connection->fetchOne('SELECT MAX(sent_at) FROM '.$this->tables->send.' WHERE partner = ? AND category IS NULL', [$partner]);
-        if (\is_string($refused) && (!\is_string($success) || $success < $refused)) {
+        if (null !== $refused && (null === $success || $success < $refused)) {
             return new HealthCheck($id, 'credentials', HealthCheck::CRITICAL, 'health.credentials.refused', [], $partner);
         }
 
@@ -123,21 +162,13 @@ final class HealthChecks implements ResetInterface
         };
     }
 
-    private function failures(string $partner, \DateTimeImmutable $now): HealthCheck
+    /**
+     * @param array{calls: int, failed: int, refused: ?string}|null $recent
+     */
+    private function failures(string $partner, ?array $recent): HealthCheck
     {
-        // The partner's health: a call held by a quota never reached it, and a refused content (rejected) or a
-        // request to wait (quota) is the partner answering as it should. Only what went wrong on its side counts.
-        $failing = [Category::Network, Category::Auth, Category::PartnerFailure, Category::UnexpectedResponse];
-        $counts = $this->connection->fetchAssociative(
-            \sprintf(
-                'SELECT SUM(CASE WHEN error_code = ? THEN 0 ELSE 1 END) AS calls, SUM(CASE WHEN category IN (%s) THEN 1 ELSE 0 END) AS failed FROM %s WHERE partner = ? AND sent_at >= ?',
-                implode(', ', array_fill(0, \count($failing), '?')),
-                $this->tables->send,
-            ),
-            [Send::HELD, ...array_map(static fn (Category $category): string => $category->value, $failing), $partner, Problems::time($now->modify('-15 minutes'))],
-        ) ?: [];
-        $calls = is_numeric($counts['calls'] ?? null) ? (int) $counts['calls'] : 0;
-        $failed = is_numeric($counts['failed'] ?? null) ? (int) $counts['failed'] : 0;
+        $calls = $recent['calls'] ?? 0;
+        $failed = $recent['failed'] ?? 0;
         $id = 'failures.'.$partner;
 
         if ($calls < self::MIN_CALLS) {

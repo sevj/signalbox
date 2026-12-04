@@ -12,18 +12,24 @@ use Switchyard\Contracts\Partner\PartnerSection;
 use Switchyard\Contracts\Partner\PartnerSectionProviderInterface;
 use Switchyard\Contracts\Partner\PartnerTone;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Signalbox's "Outbound calls" section on the suite's partner page: for each partner client and file
- * partner behind the key, its calls or drops, its credentials and its open problems. A few queries per
- * name, no call to the partner.
+ * partner behind the key, its calls or drops, its credentials and its open problems. No call to the partner.
+ *
+ * The suite asks one key at a time and its partners page asks them all: the first asked reads every partner, in a
+ * few queries, and the others use them until the request ends.
  *
  * @internal
  */
-final readonly class SignalboxPartnerSection implements PartnerSectionProviderInterface
+final class SignalboxPartnerSection implements PartnerSectionProviderInterface, ResetInterface
 {
     private const int ISSUES = 5;
+
+    /** @var array{now: \DateTimeImmutable, rows: array<string, array<string, mixed>>, files: array<string, array{operations: int, failures: int, last: \DateTimeImmutable|null}>, problems: array<string, list<array<string, mixed>>>}|null */
+    private ?array $read = null;
 
     /**
      * @param array<string, string>      $clients partner client name => partner key
@@ -31,12 +37,12 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
      * @param array<string, string|null> $expires file partner name => date its credentials expire
      */
     public function __construct(
-        private Board $board,
-        private UrlGeneratorInterface $urls,
-        private TranslatorInterface $translator,
-        private array $clients = [],
-        private array $files = [],
-        private array $expires = [],
+        private readonly Board $board,
+        private readonly UrlGeneratorInterface $urls,
+        private readonly TranslatorInterface $translator,
+        private readonly array $clients = [],
+        private readonly array $files = [],
+        private readonly array $expires = [],
     ) {
     }
 
@@ -58,7 +64,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
             return null;
         }
 
-        $now = new \DateTimeImmutable();
+        ['now' => $now, 'rows' => $rows, 'files' => $drops, 'problems' => $problems] = $this->read ??= $this->read();
         $several = \count($clients) + \count($files) > 1;
         $facts = [];
         $issues = [];
@@ -66,7 +72,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
         $trend = null;
 
         foreach ($clients as $name) {
-            $row = $this->board->row($name, $now);
+            $row = $rows[$name] ?? [];
             $label = static fn (string $text): string => $several ? $name.' · '.$text : $text;
             $calls = self::int($row['calls'] ?? 0);
             $failures = self::int($row['failures'] ?? 0);
@@ -96,7 +102,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
                 $issues[] = new PartnerIssue($name.' · '.$this->trans('partner_section.auth.'.$state, ['%date%' => self::date($auth['expires_at'] ?? null)]), $authTone, $this->urls->generate('signalbox_partner', ['name' => $name]));
             }
 
-            foreach ($this->board->problems(['partner' => $name, 'state' => 'open'], $now) as $problem) {
+            foreach ($problems[$name] ?? [] as $problem) {
                 $issues[] = $this->issue($problem, $tones);
             }
 
@@ -108,7 +114,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
         }
 
         foreach ($files as $name) {
-            $figures = $this->board->files($name, $now);
+            $figures = $drops[$name] ?? ['operations' => 0, 'failures' => 0, 'last' => null];
             $label = static fn (string $text): string => $several ? $name.' · '.$text : $text;
             $facts[] = new PartnerFact($label($this->trans('partner_section.files')), $this->trans('partner_section.files_value', ['%operations%' => $figures['operations'], '%failures%' => $figures['failures']]), $this->urls->generate('signalbox_sends', ['partner' => $name, 'channel' => 'file']));
             $facts[] = new PartnerFact($label($this->trans('partner_section.last_drop')), null === $figures['last'] ? $this->trans('partner_section.never') : $figures['last']->format('Y-m-d H:i'));
@@ -119,7 +125,7 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
                 $tones[] = $expiry[0];
                 $issues[] = new PartnerIssue($name.' · '.$expiry[1], $expiry[0], SuiteHealth::url($this->urls));
             }
-            foreach ($this->board->problems(['partner' => $name, 'state' => 'open'], $now) as $problem) {
+            foreach ($problems[$name] ?? [] as $problem) {
                 $issues[] = $this->issue($problem, $tones);
             }
         }
@@ -134,6 +140,28 @@ final readonly class SignalboxPartnerSection implements PartnerSectionProviderIn
             1 === \count($clients) && [] === $files ? $this->urls->generate('signalbox_partner', ['name' => $clients[0]]) : $this->urls->generate('signalbox_sends', ['partner' => $clients[0] ?? $files[0]]),
             null !== $trend ? array_values($trend) : null,
         );
+    }
+
+    public function reset(): void
+    {
+        $this->read = null;
+    }
+
+    /**
+     * @return array{now: \DateTimeImmutable, rows: array<string, array<string, mixed>>, files: array<string, array{operations: int, failures: int, last: \DateTimeImmutable|null}>, problems: array<string, list<array<string, mixed>>>}
+     */
+    private function read(): array
+    {
+        $now = new \DateTimeImmutable();
+        $clients = array_map(strval(...), array_keys($this->clients));
+        $files = array_map(strval(...), array_keys($this->files));
+
+        return [
+            'now' => $now,
+            'rows' => $this->board->rows($clients, $now),
+            'files' => $this->board->files($files, $now),
+            'problems' => $this->board->openProblems(array_values(array_unique([...$clients, ...$files]))),
+        ];
     }
 
     /**
