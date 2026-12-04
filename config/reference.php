@@ -701,6 +701,7 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         health_path?: scalar|Param|null, // A path "Test the connection" calls with GET, after renewing the token. // Default: null
  *         target?: scalar|Param|null, // Where the calls go when it is not a partner, as a link end of the suite's yard plan: another product's API such as "tollbooth:api:wholesale", or a host system "system:erp". // Default: null
  *         paths?: list<scalar|Param|null>,
+ *         expected_statuses?: list<int|Param>,
  *         limits?: list<scalar|Param|null>,
  *         partner_key?: scalar|Param|null, // The suite's key for this partner, when it differs from the name: its section on the partner page. // Default: null
  *         auth?: array{
