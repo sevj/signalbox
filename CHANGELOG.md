@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-04
+
 ### Added
 - `expected_statuses` on a partner: the 4xx statuses that are normal answers (404 when it does not know an object) are
   logged as answered, out of the failure rate and the problems. Reading the response still throws.
