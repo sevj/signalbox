@@ -657,9 +657,9 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *         budget_ms?: int|Param, // How long each product may take to answer the suite search before it is left out. // Default: 250
  *         limit?: int|Param, // Results per type of each product (endpoints, keys…); a product shows at most three times this many. // Default: 5
  *     },
- *     updates?: array{ // The general page shows each package's version and whether a newer one is published, read live from its GitHub tags once the page is shown. Needs symfony/http-client.
- *         enabled?: bool|Param, // False for a server that may not call github.com: the versions installed still show. // Default: true
- *         cache_ttl?: int|Param, // Deprecated: The "cache_ttl" option at "switchyard.updates.cache_ttl" has no effect any more: the latest versions are read live.
+ *     updates?: array{ // The general page shows each package's version and whether a newer one is published, read from its GitHub tags. Needs symfony/http-client.
+ *         enabled?: bool|Param, // False for a server that may not call api.github.com: the versions installed still show. // Default: true
+ *         cache_ttl?: int|Param, // Seconds a version found is kept before asking again. // Default: 43200
  *         packages?: array<string, scalar|Param|null>,
  *     },
  * }
