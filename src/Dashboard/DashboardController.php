@@ -45,6 +45,7 @@ final readonly class DashboardController
         private string $maskRecipients = 'viewers',
         private ?ClientLimits $limits = null,
         private ?SendGroups $groups = null,
+        private ?CauseExtension $causes = null,
     ) {
     }
 
@@ -120,8 +121,11 @@ final readonly class DashboardController
             'state' => $this->choice($request, 'state', ['open', 'resolved']),
         ];
 
+        $rows = $this->board->problems($filters, new \DateTimeImmutable());
+        $this->causes?->preload($rows);
+
         return $this->render('problems.html.twig', [
-            'rows' => $this->board->problems($filters, new \DateTimeImmutable()),
+            'rows' => $rows,
             'filters' => $filters,
             'partners' => $this->partners->names(),
             'categories' => Category::cases(),
@@ -133,6 +137,8 @@ final readonly class DashboardController
     {
         $this->access->require(Access::VIEW);
         $problem = $this->board->problem($id, new \DateTimeImmutable()) ?? throw new NotFoundHttpException(\sprintf('No problem "%s".', $id));
+
+        $this->causes?->preload($problem);
 
         return $this->render('problem.html.twig', ['problem' => $problem]);
     }
@@ -165,12 +171,16 @@ final readonly class DashboardController
             : $this->board->sends($filters, $size + 1, ($page - 1) * $size);
         $choices = $this->board->sendChoices();
 
+        $hasNext = \count($rows) > $size;
+        $rows = \array_slice($rows, 0, $size);
+        $this->causes?->preload($rows);
+
         return $this->render('sends.html.twig', [
-            'rows' => \array_slice($rows, 0, $size),
+            'rows' => $rows,
             'group' => $group,
             'groups' => null === $this->groups ? [] : self::GROUPS,
             'page' => $page,
-            'has_next' => \count($rows) > $size,
+            'has_next' => $hasNext,
             'filters' => $filters,
             'partners' => array_values(array_unique([...$choices['partners'], ...$this->partners->names()])),
             'categories' => Category::cases(),

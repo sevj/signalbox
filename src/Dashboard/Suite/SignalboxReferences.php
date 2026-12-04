@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Dashboard\Suite;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Signalbox\Dashboard\ApiNames;
 use Signalbox\Error\Category;
@@ -12,7 +13,9 @@ use Signalbox\Log\Tables;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Contracts\Reference\ObjectReferenceResolverInterface;
 use Switchyard\Contracts\Reference\ResolvedReference;
+use Switchyard\Kit\Reference\ReferencePreloaderInterface;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Contracts\Service\ResetInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
@@ -24,20 +27,23 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @internal
  */
-final readonly class SignalboxReferences implements ObjectReferenceResolverInterface
+final class SignalboxReferences implements ObjectReferenceResolverInterface, ReferencePreloaderInterface, ResetInterface
 {
+    /** @var array<string, array<string, mixed>|false> the sends read ahead, false for one that is gone */
+    private array $sends = [];
+
     /**
      * @param list<string> $clients the client names
      * @param list<string> $files   the file channel names
      */
     public function __construct(
-        private UrlGeneratorInterface $urls,
-        private array $clients = [],
-        private array $files = [],
-        private ?Connection $connection = null,
-        private ?TranslatorInterface $translator = null,
-        private Tables $tables = new Tables(),
-        private ?ApiNames $names = null,
+        private readonly UrlGeneratorInterface $urls,
+        private readonly array $clients = [],
+        private readonly array $files = [],
+        private readonly ?Connection $connection = null,
+        private readonly ?TranslatorInterface $translator = null,
+        private readonly Tables $tables = new Tables(),
+        private readonly ?ApiNames $names = null,
     ) {
     }
 
@@ -61,6 +67,45 @@ final readonly class SignalboxReferences implements ObjectReferenceResolverInter
         };
     }
 
+    public function preload(array $references): void
+    {
+        $ids = [];
+        foreach ($references as $reference) {
+            if ('signalbox' === $reference->product && 'send' === $reference->type && !isset($this->sends[$reference->id])) {
+                $ids[] = $reference->id;
+            }
+        }
+        if ([] !== $ids && null !== $this->connection) {
+            $this->sends += $this->readSends($ids) + array_fill_keys($ids, false);
+        }
+    }
+
+    public function reset(): void
+    {
+        $this->sends = [];
+    }
+
+    /**
+     * @param list<string> $ids
+     *
+     * @return array<string, array<string, mixed>> by id
+     */
+    private function readSends(array $ids): array
+    {
+        $sends = [];
+        foreach (array_chunk($ids, 500) as $chunk) {
+            foreach ($this->connection?->fetchAllAssociative(
+                \sprintf('SELECT id, partner, channel, method, endpoint, status, category, error_code FROM %s WHERE id IN (?)', $this->tables->send),
+                [$chunk],
+                [ArrayParameterType::STRING],
+            ) ?? [] as $row) {
+                $sends[self::text($row['id'])] = $row;
+            }
+        }
+
+        return $sends;
+    }
+
     /**
      * Null when the send is gone (purged by the retention) or the log cannot be read: the short id stands in.
      */
@@ -71,10 +116,7 @@ final readonly class SignalboxReferences implements ObjectReferenceResolverInter
         }
 
         try {
-            $row = $this->connection->fetchAssociative(
-                \sprintf('SELECT partner, channel, method, endpoint, status, category, error_code FROM %s WHERE id = ?', $this->tables->send),
-                [$id],
-            );
+            $row = $this->sends[$id] ?? ($this->readSends([$id])[$id] ?? false);
         } catch (\Throwable) {
             return null;
         }

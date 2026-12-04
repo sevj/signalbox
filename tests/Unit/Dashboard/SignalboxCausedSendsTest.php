@@ -60,6 +60,22 @@ final class SignalboxCausedSendsTest extends TestCase
         self::assertSame([], new SignalboxCausedSends($this->connection)->causedBy(ObjectReference::fromString('headway:execution:7'), 0));
     }
 
+    public function testSeveralCausesAreAnsweredTogetherAsTheyAreOneByOne(): void
+    {
+        foreach (['01' => 'fluxx:step:1/a', '02' => 'fluxx:step:1/b', '03' => 'fluxx:step:1/a', '04' => 'fluxx:step:1/a'] as $id => $cause) {
+            $this->send($id, 'http', $cause, '-'.(10 - (int) $id).' minutes');
+        }
+        $this->log->flush();
+        $sends = new SignalboxCausedSends($this->connection);
+        $causes = array_map(ObjectReference::fromString(...), ['fluxx:step:1/a', 'fluxx:step:1/b', 'fluxx:run:1']);
+
+        $started = $sends->causedByEach($causes, 2);
+
+        self::assertSame(['signalbox:send:04', 'signalbox:send:03'], array_map('strval', $started['fluxx:step:1/a']));
+        self::assertEquals($sends->causedBy($causes[1], 2), $started['fluxx:step:1/b']);
+        self::assertArrayNotHasKey('fluxx:run:1', $started);
+    }
+
     public function testAnUnknownCauseHasNothing(): void
     {
         $this->send('01', 'http', 'tollbooth:call:1', '-1 minute');

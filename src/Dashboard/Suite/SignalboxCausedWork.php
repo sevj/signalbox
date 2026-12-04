@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Dashboard\Suite;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Signalbox\Dashboard\Access;
@@ -24,6 +25,7 @@ use Switchyard\Contracts\Correlation\SectionSeries;
 use Switchyard\Contracts\Correlation\SectionTable;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Contracts\Reference\Tone;
+use Switchyard\Kit\Correlation\CausedFactsBatchInterface;
 use Switchyard\Ui\Twig\Format;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -35,7 +37,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  *
  * @internal
  */
-final readonly class SignalboxCausedWork implements CausedFactsProviderInterface, ObjectSectionProviderInterface
+final readonly class SignalboxCausedWork implements CausedFactsProviderInterface, CausedFactsBatchInterface, ObjectSectionProviderInterface
 {
     /** The sends read at most for the p95s and the series: the newest of a very long run. */
     private const int DETAILS = 20000;
@@ -61,18 +63,43 @@ final readonly class SignalboxCausedWork implements CausedFactsProviderInterface
 
     public function factsFor(ObjectReference $work): array
     {
-        $counts = $this->counts($work);
-        if (null === $counts) {
+        return $this->factsForEach([$work])[(string) $work] ?? [];
+    }
+
+    public function factsForEach(array $works): array
+    {
+        $byReference = [];
+        foreach ($works as $work) {
+            $byReference[(string) $work] = $work;
+        }
+        $counts = $this->countsOfEach(array_keys($byReference));
+        if ([] === $counts) {
             return [];
         }
+        $failing = array_map(strval(...), array_keys(array_filter($counts, static fn (array $partners): bool => array_sum(array_column($partners, 'failed')) > 0)));
+        $topFailures = $this->topFailures($failing);
+        $openProblems = $this->openProblems(array_map(strval(...), array_keys($counts)));
 
+        $facts = [];
+        foreach ($counts as $reference => $partners) {
+            $facts[$reference] = $this->facts($byReference[$reference], $partners, $topFailures[$reference] ?? null, $openProblems[$reference] ?? 0);
+        }
+
+        return $facts;
+    }
+
+    /**
+     * @param array<string, array{sends: int, held: int, failed: int, first: \DateTimeImmutable, last: \DateTimeImmutable}> $counts
+     *
+     * @return list<CausedFact>
+     */
+    private function facts(ObjectReference $work, array $counts, ?string $topFailure, int $problems): array
+    {
         $facts = [];
         $failed = array_sum(array_column($counts, 'failed'));
         if ($failed > 0) {
-            $status = $this->topFailure($work);
-            $facts[] = new CausedFact($this->trans('caused.failures', ['%count%' => $failed]).(null !== $status ? ' · '.$status : ''), Tone::Bad, $this->sends($work, ['result' => 'failed']));
+            $facts[] = new CausedFact($this->trans('caused.failures', ['%count%' => $failed]).(null !== $topFailure ? ' · '.$topFailure : ''), Tone::Bad, $this->sends($work, ['result' => 'failed']));
         }
-        $problems = $this->openProblems($work);
         if ($problems > 0) {
             $facts[] = new CausedFact($this->trans('caused.problems', ['%count%' => $problems]), Tone::Bad, $this->urls->generate('signalbox_problems', ['state' => 'open']));
         }
@@ -181,20 +208,31 @@ final readonly class SignalboxCausedWork implements CausedFactsProviderInterface
      */
     private function counts(ObjectReference $work): ?array
     {
-        $reference = (string) $work;
-        if (mb_strlen($reference) > 255 || !$this->access->can(Access::VIEW)) {
-            return null;
+        return $this->countsOfEach([(string) $work])[(string) $work] ?? null;
+    }
+
+    /**
+     * @param list<string> $works
+     *
+     * @return array<string, non-empty-array<string, array{sends: int, held: int, failed: int, first: \DateTimeImmutable, last: \DateTimeImmutable}>> by unit of work, then per partner, the most first; those that sent nothing left out
+     */
+    private function countsOfEach(array $works): array
+    {
+        $works = array_values(array_filter($works, static fn (string $work): bool => mb_strlen($work) <= 255));
+        if ([] === $works || !$this->access->can(Access::VIEW)) {
+            return [];
         }
 
         $counts = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT partner, COUNT(*) AS n, '.self::HELD.' AS held, '.self::FAILED.' AS failed, MIN(sent_at) AS first, MAX(sent_at) AS last FROM '.$this->tables->send.' WHERE '.self::WORK.' GROUP BY partner ORDER BY COUNT(*) DESC',
-            ['held' => Send::HELD, 'work' => $reference],
+            'SELECT COALESCE(work, cause) AS unit, partner, COUNT(*) AS n, '.self::HELD.' AS held, '.self::FAILED.' AS failed, MIN(sent_at) AS first, MAX(sent_at) AS last FROM '.$this->tables->send.' WHERE '.self::WORKS.' GROUP BY COALESCE(work, cause), partner ORDER BY COUNT(*) DESC',
+            ['held' => Send::HELD, 'works' => $works],
+            ['works' => ArrayParameterType::STRING],
         ) as $row) {
-            $counts[self::text($row['partner'])] = ['sends' => self::int($row['n']), 'held' => self::int($row['held']), 'failed' => self::int($row['failed']), 'first' => self::time($row['first']), 'last' => self::time($row['last'])];
+            $counts[self::text($row['unit'])][self::text($row['partner'])] = ['sends' => self::int($row['n']), 'held' => self::int($row['held']), 'failed' => self::int($row['failed']), 'first' => self::time($row['first']), 'last' => self::time($row['last'])];
         }
 
-        return [] === $counts ? null : $counts;
+        return $counts;
     }
 
     /**
@@ -233,27 +271,46 @@ final readonly class SignalboxCausedWork implements CausedFactsProviderInterface
     }
 
     /**
-     * The most frequent failure of a unit of work, as the partner answered it: "429", or its category.
+     * The most frequent failure of each unit of work, as the partner answered it: "429", or its category.
+     *
+     * @param list<string> $works
+     *
+     * @return array<string, string>
      */
-    private function topFailure(ObjectReference $work): ?string
+    private function topFailures(array $works): array
     {
-        $row = $this->connection->fetchAssociative(
-            'SELECT status, category, COUNT(*) AS n FROM '.$this->tables->send.' WHERE '.self::WORK.' AND category IS NOT NULL AND (error_code IS NULL OR error_code <> :held) GROUP BY status, category ORDER BY COUNT(*) DESC',
-            ['held' => Send::HELD, 'work' => (string) $work],
-        );
-        if (false === $row) {
-            return null;
+        if ([] === $works) {
+            return [];
+        }
+        $top = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT COALESCE(work, cause) AS unit, status, category, COUNT(*) AS n FROM '.$this->tables->send.' WHERE '.self::WORKS.' AND category IS NOT NULL AND (error_code IS NULL OR error_code <> :held) GROUP BY COALESCE(work, cause), status, category ORDER BY COUNT(*) DESC',
+            ['held' => Send::HELD, 'works' => $works],
+            ['works' => ArrayParameterType::STRING],
+        ) as $row) {
+            $top[self::text($row['unit'])] ??= null !== $row['status'] ? (string) self::int($row['status']) : $this->trans('category.'.self::text($row['category']));
         }
 
-        return null !== $row['status'] ? (string) self::int($row['status']) : (\is_string($row['category']) ? $this->trans('category.'.$row['category']) : null);
+        return $top;
     }
 
-    private function openProblems(ObjectReference $work): int
+    /**
+     * @param list<string> $works
+     *
+     * @return array<string, int> the open problems each unit of work ran into
+     */
+    private function openProblems(array $works): array
     {
-        return self::int($this->connection->fetchOne(
-            'SELECT COUNT(DISTINCT s.problem_id) FROM '.$this->tables->send.' s JOIN '.$this->tables->problem.' p ON p.id = s.problem_id WHERE p.open_key IS NOT NULL AND (s.work = :work OR (s.work IS NULL AND s.cause = :work))',
-            ['work' => (string) $work],
-        ));
+        $open = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT COALESCE(s.work, s.cause) AS unit, COUNT(DISTINCT s.problem_id) AS n FROM '.$this->tables->send.' s JOIN '.$this->tables->problem.' p ON p.id = s.problem_id WHERE p.open_key IS NOT NULL AND (s.work IN (:works) OR (s.work IS NULL AND s.cause IN (:works))) GROUP BY COALESCE(s.work, s.cause)',
+            ['works' => $works],
+            ['works' => ArrayParameterType::STRING],
+        ) as $row) {
+            $open[self::text($row['unit'])] = self::int($row['n']);
+        }
+
+        return $open;
     }
 
     /**
@@ -321,6 +378,7 @@ final readonly class SignalboxCausedWork implements CausedFactsProviderInterface
 
     // A send recorded before its unit of work was stored is found by its cause; each branch uses its own index.
     private const string WORK = '(work = :work OR (work IS NULL AND cause = :work))';
+    private const string WORKS = '(work IN (:works) OR (work IS NULL AND cause IN (:works)))';
     private const string HELD = 'SUM(CASE WHEN error_code = :held THEN 1 ELSE 0 END)';
     private const string FAILED = 'SUM(CASE WHEN category IS NOT NULL AND (error_code IS NULL OR error_code <> :held) THEN 1 ELSE 0 END)';
 }

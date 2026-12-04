@@ -6,6 +6,7 @@ namespace Signalbox\Dashboard;
 
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Contracts\Reference\ObjectReferenceResolverInterface;
+use Switchyard\Kit\Reference\ReferencePreload;
 use Twig\Extension\AbstractExtension;
 use Twig\TwigFunction;
 
@@ -30,6 +31,22 @@ final class CauseExtension extends AbstractExtension
     public function getFunctions(): array
     {
         return [new TwigFunction('signalbox_cause', $this->cause(...))];
+    }
+
+    /**
+     * Has the products read together the causes a list is about to show, whatever level of the rows they are at.
+     *
+     * @param array<array-key, mixed> $rows sends, problems or groups of sends
+     */
+    public function preload(array $rows): void
+    {
+        $causes = [];
+        array_walk_recursive($rows, static function (mixed $value, int|string $key) use (&$causes): void {
+            if (\is_string($value) && \in_array($key, ['cause', 'work', 'top_cause'], true)) {
+                $causes[] = $value;
+            }
+        });
+        ReferencePreload::into($this->resolvers, $causes);
     }
 
     /**
