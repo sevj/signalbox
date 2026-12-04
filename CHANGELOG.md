@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-04
+
 ### Changed
 - The number of queries no longer grows with the number of partners. The health checks, on the suite's general page, its
   alert signals and Signalbox's home, take one query instead of three per partner; the partners list and the suite's
