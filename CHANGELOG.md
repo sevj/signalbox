@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-04
+
+### Changed
+- Fewer queries on the screens and on the suite's pages. The causes of a list of sends, problems or callers are read
+  together instead of one by one, as are the callers of the problems listed, what several causes sent, and the facts
+  of the suite's activity page (switchyard-kit 1.7.1). The health checks run once when several parts of a page ask for
+  them.
+- Requires switchyard-kit 1.7.1.
+
 ## [1.3.0] - 2026-12-01
 
 ### Added

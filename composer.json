@@ -33,7 +33,7 @@
         "doctrine/dbal": "^4.2",
         "psr/cache": "^3.0",
         "sevj/switchyard-contracts": "^1.6",
-        "sevj/switchyard-kit": "^1.6",
+        "sevj/switchyard-kit": "^1.7.1",
         "sevj/switchyard-ui": "^1.7",
         "symfony/config": "^7.4 || ^8.0",
         "symfony/console": "^7.4 || ^8.0",

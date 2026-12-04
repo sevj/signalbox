@@ -11,6 +11,7 @@ use Signalbox\Log\Tables;
 use Switchyard\Contracts\Link\LinkEnd;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Kit\Link\LinkCauseResolverInterface;
+use Switchyard\Kit\Reference\ReferencePreload;
 
 /**
  * Who, in the application, sends through Signalbox: the counterpart of Tollbooth's consumers. Each send keeps
@@ -44,6 +45,9 @@ final readonly class Callers
             'SELECT cause, partner, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, SUM(CASE WHEN error_code = ? THEN 1 ELSE 0 END) AS held, MAX(sent_at) AS last FROM '.$this->tables->send.' WHERE sent_at >= ? GROUP BY cause, partner',
             [Send::HELD, Problems::time($now->modify('-24 hours'))],
         );
+
+        // A cause per run: without this, a day of runs is a query per run.
+        ReferencePreload::into($this->resolvers, array_map(static fn (array $row): ?string => \is_string($row['cause']) ? $row['cause'] : null, $rows));
 
         $ends = [];
         $callers = [];

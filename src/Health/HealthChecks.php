@@ -11,6 +11,7 @@ use Signalbox\Http\PartnerRegistry;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * Signalbox's health (design section 10): per partner, its credentials and its failure rate; then the
@@ -18,29 +19,47 @@ use Signalbox\Log\Tables;
  *
  * @internal
  */
-final readonly class HealthChecks
+final class HealthChecks implements ResetInterface
 {
+    /** @var list<HealthCheck>|null */
+    private ?array $checks = null;
+
     private const int MIN_CALLS = 10;
 
     public function __construct(
-        private Connection $connection,
-        private PartnerRegistry $partners,
-        private ?bool $sharedTokenCache = null,
-        private ?CacheItemPoolInterface $tokenCache = null,
-        private float $warningRate = 0.05,
-        private float $criticalRate = 0.2,
+        private readonly Connection $connection,
+        private readonly PartnerRegistry $partners,
+        private readonly ?bool $sharedTokenCache = null,
+        private readonly ?CacheItemPoolInterface $tokenCache = null,
+        private readonly float $warningRate = 0.05,
+        private readonly float $criticalRate = 0.2,
         /** @var array<string, string|null> file partners and the date their credentials expire */
-        private array $filePartners = [],
+        private readonly array $filePartners = [],
         /** The pool counting the clients' limits, when a client has some. */
-        private ?CacheItemPoolInterface $limitCache = null,
+        private readonly ?CacheItemPoolInterface $limitCache = null,
         private readonly Tables $tables = new Tables(),
     ) {
     }
 
     /**
+     * Read once per request: the health report, the alert signals and the home page ask for them.
+     *
      * @return list<HealthCheck>
      */
     public function all(): array
+    {
+        return $this->checks ??= $this->read();
+    }
+
+    public function reset(): void
+    {
+        $this->checks = null;
+    }
+
+    /**
+     * @return list<HealthCheck>
+     */
+    private function read(): array
     {
         $now = new \DateTimeImmutable();
         $checks = [];

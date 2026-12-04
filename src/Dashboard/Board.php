@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Signalbox\Dashboard;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Signalbox\Error\Category;
@@ -152,7 +153,7 @@ final readonly class Board
         };
         $query->addOrderBy('CASE WHEN open_key IS NULL THEN 1 ELSE 0 END')->addOrderBy('last_seen', 'DESC')->setMaxResults(self::PAGE);
 
-        return array_map(fn (array $problem): array => $this->problemRow($problem), $query->executeQuery()->fetchAllAssociative());
+        return $this->problemRows($query->executeQuery()->fetchAllAssociative());
     }
 
     /**
@@ -165,7 +166,7 @@ final readonly class Board
             return null;
         }
 
-        $row = $this->problemRow($problem);
+        $row = $this->problemRows([$problem])[0];
         $since = $now->modify('-3 hours');
         $buckets = array_fill(0, 12, 0);
         foreach ($this->connection->fetchFirstColumn('SELECT sent_at FROM '.$this->tables->send.' WHERE problem_id = ? AND sent_at >= ?', [$id, Problems::time($since)]) as $at) {
@@ -367,11 +368,44 @@ final readonly class Board
     }
 
     /**
+     * @param list<array<string, mixed>> $problems
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function problemRows(array $problems): array
+    {
+        if ([] === $problems) {
+            return [];
+        }
+
+        $ids = array_column($problems, 'id');
+        $causes = $this->connection->fetchAllKeyValue(
+            'SELECT problem_id, COUNT(DISTINCT cause) FROM '.$this->tables->send.' WHERE problem_id IN (?) GROUP BY problem_id',
+            [$ids],
+            [ArrayParameterType::STRING],
+        );
+        // The most frequent cause of each: ranked by the database, a problem may have one cause per run.
+        $top = $this->connection->fetchAllKeyValue(
+            'SELECT problem_id, cause FROM (SELECT problem_id, cause, ROW_NUMBER() OVER (PARTITION BY problem_id ORDER BY COUNT(*) DESC, cause) AS position FROM '.$this->tables->send.' WHERE problem_id IN (?) AND cause IS NOT NULL GROUP BY problem_id, cause) ranked WHERE position = 1',
+            [$ids],
+            [ArrayParameterType::STRING],
+        );
+
+        $rows = [];
+        foreach ($problems as $problem) {
+            $id = \is_scalar($problem['id']) ? (string) $problem['id'] : '';
+            $rows[] = $this->problemRow($problem, $this->int($causes[$id] ?? 0), $top[$id] ?? null);
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param array<string, mixed> $problem
      *
      * @return array<string, mixed>
      */
-    private function problemRow(array $problem): array
+    private function problemRow(array $problem, int $causes, mixed $topCause): array
     {
         return [
             'id' => $problem['id'],
@@ -388,8 +422,8 @@ final readonly class Board
             'last_seen' => $this->time($problem['last_seen']),
             'resolved_at' => \is_string($problem['resolved_at']) ? $this->time($problem['resolved_at']) : null,
             'open' => null !== $problem['open_key'],
-            'causes' => $this->int($this->connection->fetchOne('SELECT COUNT(DISTINCT cause) FROM '.$this->tables->send.' WHERE problem_id = ?', [$problem['id']])),
-            'top_cause' => $this->connection->fetchOne('SELECT cause FROM '.$this->tables->send.' WHERE problem_id = ? AND cause IS NOT NULL GROUP BY cause ORDER BY COUNT(*) DESC', [$problem['id']]) ?: null,
+            'causes' => $causes,
+            'top_cause' => $topCause ?: null,
         ];
     }
 
