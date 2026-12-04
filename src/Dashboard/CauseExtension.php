@@ -41,6 +41,14 @@ final class CauseExtension extends AbstractExtension
     public function preload(array $rows): void
     {
         $causes = [];
+        foreach ($rows as $row) {
+            if ($row instanceof SendGroup) {
+                $causes[] = $row->work;
+                foreach ($row->items as $item) {
+                    array_push($causes, $item->work, $item->cause);
+                }
+            }
+        }
         array_walk_recursive($rows, static function (mixed $value, int|string $key) use (&$causes): void {
             if (\is_string($value) && \in_array($key, ['cause', 'work', 'top_cause'], true)) {
                 $causes[] = $value;
