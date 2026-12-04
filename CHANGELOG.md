@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- `expected_statuses` on a partner: the 4xx statuses that are normal answers (404 when it does not know an object) are
+  logged as answered, out of the failure rate and the problems. Reading the response still throws.
+
 ### Changed
 - A call that carries its own `Authorization` (the header, `auth_bearer` or `auth_basic`) keeps it instead of having it
   replaced by the partner's credentials, and is not replayed after a 401. An API called as the application and with its

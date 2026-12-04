@@ -46,6 +46,18 @@ credentials are not added, and a 401 neither renews the token nor replays the ca
 API called both as the application and as its users. An API key sent in another header or in the query is
 still added.
 
+### Errors that are answers
+
+```yaml
+signalbox:
+  partners:
+    crm:
+      expected_statuses: [404]     # the CRM does not know this contact
+```
+
+These statuses are logged as answered: they do not count in the failure rate and open no problem. The code sees
+no difference, reading such a response still throws. Any 4xx can be expected, except 401 and 429.
+
 ### Its quotas
 
 ```yaml

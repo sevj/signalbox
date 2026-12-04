@@ -84,7 +84,7 @@ use function Symfony\Component\DependencyInjection\Loader\Configurator\service_l
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
 
 /**
- * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, paths?: list<string>, limits: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
+ * @phpstan-type PartnerConfig array{base_uri: string, timeout: float|null, headers: array<string, string>, request_id_header: string|null, health_path: string|null, partner_key: string|null, target?: string|null, paths?: list<string>, expected_statuses?: list<int>, limits: list<string>, auth: array<string, mixed>, errors: array{message: list<string>, code: list<string>}, log: array{bodies: string, redact: list<string>}}
  */
 final class SignalboxBundle extends AbstractBundle
 {
@@ -204,6 +204,12 @@ final class SignalboxBundle extends AbstractBundle
                             ->arrayNode('paths')
                                 ->info('The endpoints the client calls, as templates relative to base_uri ("PUT /stock/{sku}", "/contacts/{id}"): a call is grouped under its endpoint, whatever its identifiers, and its problems with it.')
                                 ->scalarPrototype()->cannotBeEmpty()->end()
+                            ->end()
+                            ->arrayNode('expected_statuses')
+                                ->info('Error statuses that are normal answers of this partner (404 when it does not know an object): logged as answered, not as failures, and no problem is opened. Reading the response still throws.')
+                                ->integerPrototype()
+                                    ->validate()->ifTrue(static fn (int $status): bool => $status < 400 || $status > 499 || \in_array($status, [401, 429], true))->thenInvalid('%s cannot be expected: only the 4xx statuses can, except 401 (credentials) and 429 (quota).')->end()
+                                ->end()
                             ->end()
                             ->arrayNode('limits')
                                 ->info('The partner\'s quotas, respected before each call: "60/minute", "10000/day". A call over one is held, not sent, and says when it can go.')

@@ -16,6 +16,7 @@ use Signalbox\Error\PartnerTransportFailed;
 use Signalbox\Http\PartnerClientFactory;
 use Signalbox\Http\PartnerHttpClient;
 use Signalbox\Log\Redactor;
+use Signalbox\Log\Send;
 use Signalbox\Tests\Fixtures\MemorySendLog;
 use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
 use Switchyard\Contracts\Failure\CategorizedFailure;
@@ -341,6 +342,46 @@ final class PartnerClientTest extends TestCase
         self::assertSame(['Bearer user', 'secret'], $client->request('GET', '/me', ['auth_bearer' => 'user'])->toArray());
     }
 
+    public function testAnExpectedStatusIsLoggedAsAnsweredAndStillThrown(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse(['message' => 'Unknown contact'], ['http_code' => 404]), ['type' => 'none'], [404]);
+
+        try {
+            $client->request('GET', '/contacts/1')->toArray();
+            self::fail('Reading the response must throw.');
+        } catch (PartnerClientFailed $e) {
+            self::assertSame(Category::Rejected, $e->category);
+            self::assertSame('Unknown contact', $e->partnerMessage);
+        }
+
+        $send = $this->log->last();
+        self::assertSame(404, $send->status);
+        self::assertFalse($send->failed());
+        self::assertNull($send->errorMessage);
+    }
+
+    public function testAnotherStatusStaysAFailure(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([], ['http_code' => 400]), ['type' => 'none'], [404]);
+
+        $client->request('GET', '/contacts/1')->getContent(false);
+
+        self::assertSame(Category::Rejected, $this->log->last()->category);
+    }
+
+    public function testTheTokenEndpointHasNoExpectedStatus(): void
+    {
+        $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([], ['http_code' => 404]), null, [404]);
+
+        try {
+            $client->request('GET', '/contacts/1');
+            self::fail('No token, no call.');
+        } catch (PartnerTransportFailed) {
+        }
+
+        self::assertSame([], array_filter($this->log->sends, static fn (Send $send): bool => !$send->failed()));
+    }
+
     public function testSecretsInTheQueryAreNotLogged(): void
     {
         $client = $this->client(static fn (): ResponseInterface => new JsonMockResponse([]), ['type' => 'api_key', 'name' => 'api_key', 'value' => 'secret', 'in' => 'query']);
@@ -354,8 +395,9 @@ final class PartnerClientTest extends TestCase
     /**
      * @param \Closure(string, string, array<string, mixed>): ResponseInterface $handler
      * @param array<string, mixed>|null                                         $auth
+     * @param list<int>                                                         $expected
      */
-    private function client(\Closure $handler, ?array $auth = null): PartnerHttpClient
+    private function client(\Closure $handler, ?array $auth = null, array $expected = []): PartnerHttpClient
     {
         $http = new MockHttpClient(function (string $method, string $url, array $options) use ($handler): ResponseInterface {
             $this->calls[] = $method.' '.parse_url($url, \PHP_URL_PATH);
@@ -380,6 +422,7 @@ final class PartnerClientTest extends TestCase
             'timeout' => null,
             'headers' => [],
             'request_id_header' => 'X-Request-Id',
+            'expected_statuses' => $expected,
             'auth' => $auth ?? ['type' => 'client_credentials', 'token_url' => 'https://crm.example/oauth/token', 'client_id' => 'id', 'client_secret' => 'secret'],
             'errors' => ['message' => [], 'code' => []],
             'log' => ['bodies' => 'none', 'redact' => []],

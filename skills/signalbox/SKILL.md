@@ -20,6 +20,7 @@ signalbox:
             timeout: 10
             paths: ['POST /contacts', 'GET /contacts/{id}', 'PUT /contacts/{id}']   # group calls and problems by endpoint
             limits: ['60/minute', '10000/day']    # the partner's quotas
+            expected_statuses: [404]              # normal answers, not failures (reading them still throws)
             health_path: me                        # what "Test the connection" calls
             auth:
                 type: client_credentials           # none, api_key, bearer, basic, client_credentials, provider

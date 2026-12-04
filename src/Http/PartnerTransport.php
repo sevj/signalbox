@@ -41,6 +41,9 @@ final class PartnerTransport implements HttpClientInterface
     /** The error code of a send held back before it was sent. */
     public const string HELD = Send::HELD;
 
+    /**
+     * @param list<int> $expected statuses that are an answer like another (404: nothing there), not a failure
+     */
     public function __construct(
         HttpClientInterface $client,
         private readonly string $partner,
@@ -55,6 +58,7 @@ final class PartnerTransport implements HttpClientInterface
         private readonly ?string $fixedCause = null,
         private readonly ?string $baseUri = null,
         private readonly ?ClientLimits $limits = null,
+        private readonly array $expected = [],
     ) {
         $this->client = $client;
     }
@@ -211,12 +215,15 @@ final class PartnerTransport implements HttpClientInterface
             }
         }
 
+        $failure = \in_array($status, $this->expected, true) ? null : $category;
+
         $excerpt = match (true) {
-            'all' === $this->bodies, 'failures' === $this->bodies && null !== $category => '' !== $call->body ? $this->excerpt($call->body) : null,
+            'all' === $this->bodies, 'failures' === $this->bodies && null !== $failure => '' !== $call->body ? $this->excerpt($call->body) : null,
             default => null,
         };
 
-        $sendId = $this->record($call, $url, $status, $category, $message, $code, $excerpt);
+        // Logged as answered; the exception of a caller that reads it keeps the category and the message.
+        $sendId = $this->record($call, $url, $status, $failure, null !== $failure ? $message : null, null !== $failure ? $code : null, $excerpt);
         $context->setInfo('signalbox', [
             'send_id' => $sendId,
             'partner' => $this->partner,
