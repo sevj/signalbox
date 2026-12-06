@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Signalbox\Dashboard;
 
 use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Query\QueryBuilder;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
@@ -22,10 +23,10 @@ final readonly class SendGroups
     public const string BY_ENDPOINT = 'endpoint';
 
     /** The sends of one group read at most for its p95, newest first: a week of a busy run stays cheap. */
-    private const int DURATIONS = 20000;
-
-    public function __construct(private Board $board)
-    {
+    public function __construct(
+        private Board $board,
+        private Connection $connection,
+    ) {
     }
 
     /**
@@ -54,12 +55,22 @@ final readonly class SendGroups
             ->groupBy('s.work', 's.cause', 's.partner', 's.method', 's.endpoint', 's.status', 's.category', 's.error_code')
             ->executeQuery()->fetchAllAssociative();
 
-        $durations = $this->restrict($this->board->filteredSends($filters), $by, $keys)
-            ->select('s.work', 's.cause', 's.partner', 's.method', 's.endpoint', 's.duration_ms')
-            ->andWhere('(s.error_code IS NULL OR s.error_code <> :held)')->setParameter('held', Send::HELD)
-            ->orderBy('s.sent_at', 'DESC')
-            ->setMaxResults(self::DURATIONS)
-            ->executeQuery()->fetchAllAssociative();
+        // The 95th percentile of each group and each line, the ceil(0.95 n)th duration once sorted: picked by the
+        // database, which returns one row per group and line instead of every send of the period.
+        $work = "COALESCE(NULLIF(s.work, ''), s.cause)";
+        $line = $work.', s.cause, s.partner, s.method, s.endpoint';
+        $group = self::BY_ENDPOINT === $by ? 's.partner, s.method, s.endpoint' : $work;
+        $ranked = $this->restrict($this->board->filteredSends($filters), $by, $keys)
+            ->select('s.work', 's.cause', 's.partner', 's.method', 's.endpoint', 'COALESCE(s.duration_ms, 0) AS duration_ms')
+            ->addSelect('ROW_NUMBER() OVER (PARTITION BY '.$line.' ORDER BY COALESCE(s.duration_ms, 0)) AS line_rank', 'COUNT(*) OVER (PARTITION BY '.$line.') AS line_count')
+            ->addSelect('ROW_NUMBER() OVER (PARTITION BY '.$group.' ORDER BY COALESCE(s.duration_ms, 0)) AS group_rank', 'COUNT(*) OVER (PARTITION BY '.$group.') AS group_count')
+            ->andWhere('(s.error_code IS NULL OR s.error_code <> :held)')->setParameter('held', Send::HELD);
+        $at95 = static fn (string $rank, string $count): string => \sprintf('(%1$s * 100 >= %2$s * 95 AND (%1$s - 1) * 100 < %2$s * 95)', $rank, $count);
+        $durations = $this->connection->fetchAllAssociative(
+            'SELECT * FROM ('.$ranked->getSQL().') ranked WHERE '.$at95('line_rank', 'line_count').' OR '.$at95('group_rank', 'group_count'),
+            $ranked->getParameters(),
+            $ranked->getParameterTypes(),
+        );
 
         $errors = $this->restrict($this->board->filteredSends($filters), $by, $keys)
             ->select('s.work', 's.cause', 's.partner', 's.method', 's.endpoint', 's.error_message')
@@ -135,12 +146,15 @@ final readonly class SendGroups
             $group->count($item, $sends, $held, $failed, $first);
         }
 
+        $at95 = static fn (array $row, string $rank, string $count): bool => self::int($row[$rank]) * 100 >= self::int($row[$count]) * 95 && (self::int($row[$rank]) - 1) * 100 < self::int($row[$count]) * 95;
         foreach ($durations as $row) {
             $group = $groupOf($row);
             $item = $group?->items[$itemOf($row)] ?? null;
-            if (null !== $group && null !== $item) {
-                $item->durations[] = self::int($row['duration_ms']);
-                $group->durations[] = self::int($row['duration_ms']);
+            if (null !== $item && $at95($row, 'line_rank', 'line_count')) {
+                $item->p95 = self::int($row['duration_ms']);
+            }
+            if (null !== $group && $at95($row, 'group_rank', 'group_count')) {
+                $group->p95 = self::int($row['duration_ms']);
             }
         }
 

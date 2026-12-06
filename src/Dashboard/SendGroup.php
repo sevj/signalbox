@@ -19,8 +19,7 @@ final class SendGroup
     public ?\DateTimeImmutable $first = null;
     /** @var array<array-key, SendGroupItem> by request or by cause; a list in the order they started once finished */
     public array $items = [];
-    /** @var list<int> */
-    public array $durations = [];
+    /** The 95th percentile of the durations, picked by the database. */
     public ?int $p95 = null;
 
     public function __construct(
@@ -57,7 +56,5 @@ final class SendGroup
             $item->finish();
         }
         $this->items = $items;
-        $this->p95 = SendGroupItem::p95($this->durations);
-        $this->durations = [];
     }
 }

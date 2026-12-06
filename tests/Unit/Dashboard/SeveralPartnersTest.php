@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\SendGroups;
 use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
 use Signalbox\Error\Category;
 use Signalbox\Health\HealthCheck;
@@ -128,6 +129,35 @@ final class SeveralPartnersTest extends TestCase
         $section->reset();
 
         self::assertCount(1, $section->section('a')->issues ?? []);
+    }
+
+    public function testTheSendsPageTakesThe95thPercentileFromTheDatabase(): void
+    {
+        foreach (range(1, 20) as $i) {
+            $this->send('a', \sprintf('-%d minutes', $i), duration: $i * 10);
+        }
+        $this->send('b', '-1 minute', duration: 70);
+        $this->log->flush();
+        $groups = new SendGroups($this->board(2), $this->connection);
+
+        foreach ([SendGroups::BY_ENDPOINT, SendGroups::BY_CAUSE] as $by) {
+            $before = $this->counter->queries;
+            $found = $groups->groups([], $by, 10, 0);
+            $p95 = [];
+            foreach ($found as $group) {
+                $p95[$group->key] = $group->p95;
+                foreach ($group->items as $item) {
+                    $p95[$group->key.' › '.$item->partner] = $item->p95;
+                }
+            }
+
+            if (SendGroups::BY_ENDPOINT === $by) {
+                self::assertSame(['a GET /contacts' => 190, 'a GET /contacts › a' => 190, 'b GET /contacts' => 70, 'b GET /contacts › b' => 70], $p95, 'The 19th of 20 sorted durations, per group and per line.');
+            } else {
+                self::assertSame(['' => 190, ' › a' => 190, ' › b' => 70], $p95, 'Without a cause, both partners share the group and keep a line each.');
+            }
+            self::assertSame(4, $this->counter->queries - $before, 'Keys, counts, percentiles, errors.');
+        }
     }
 
     public function testTheOpenProblemsAreCountedOnceForTheMenuAndThePage(): void

@@ -422,7 +422,7 @@ final class SignalboxBundle extends AbstractBundle
             $apiClients[$name] = ['partner' => $partner['partner_key'] ?? $name, 'target' => $partner['target'] ?? null];
         }
         $services->set(ApiNames::class)->args([$apiClients, service('switchyard_kit.partners')->nullOnInvalid()]);
-        $services->set(SendGroups::class)->args([service(Board::class)]);
+        $services->set(SendGroups::class)->args([service(Board::class), $connection]);
         $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class), service(ApiNames::class)])->tag('kernel.reset', ['method' => 'reset']);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
