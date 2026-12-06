@@ -17,6 +17,7 @@ use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
+use Switchyard\Contracts\Outcome\OutcomeStatus;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -319,6 +320,58 @@ final readonly class Board implements ResetInterface
         $this->filterSends($query, $filters);
 
         return $query;
+    }
+
+    /**
+     * The sends since then grouped by hour in UTC (keys "Y-m-d H"), counted by the database in one query: how many
+     * went out, how many failed (a send held back is a result of its own, as on the sends screen), and how many still
+     * wait for the partner's answer.
+     *
+     * @return array{hours: array<string, array{0: int, 1: int}>, awaiting: int}
+     */
+    public function day(\DateTimeImmutable $since): array
+    {
+        $hours = [];
+        $awaiting = 0;
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT '.Tables::hour($this->connection->getDatabasePlatform(), 'sent_at').' AS bucket, COUNT(*) AS sends,'
+            .' SUM(CASE WHEN category IS NOT NULL AND (error_code IS NULL OR error_code <> ?) THEN 1 ELSE 0 END) AS failed,'
+            .' SUM(CASE WHEN outcome = ? THEN 1 ELSE 0 END) AS awaiting'
+            .' FROM '.$this->tables->send.' WHERE sent_at >= ? GROUP BY bucket',
+            [Send::HELD, OutcomeStatus::Progress->value, Problems::time($since)],
+        ) as $row) {
+            $hours[\is_string($row['bucket']) ? $row['bucket'] : ''] = [$this->int($row['sends']), $this->int($row['failed'])];
+            $awaiting += $this->int($row['awaiting']);
+        }
+
+        return ['hours' => $hours, 'awaiting' => $awaiting];
+    }
+
+    /**
+     * The sends of the day that still wait for the partner's answer, the latest first, then the latest sends: what
+     * the home page shows under "Right now", in two queries on the index by time.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function goingOn(\DateTimeImmutable $since, int $limit): array
+    {
+        $awaiting = $this->connection->createQueryBuilder()
+            ->select('s.*')->from($this->tables->send, 's')
+            ->where('s.sent_at >= :since AND s.outcome = :progress')
+            ->setParameter('since', Problems::time($since))->setParameter('progress', OutcomeStatus::Progress->value)
+            ->orderBy('s.sent_at', 'DESC')->addOrderBy('s.id', 'DESC')->setMaxResults($limit)
+            ->executeQuery()->fetchAllAssociative();
+        $latest = $this->connection->createQueryBuilder()
+            ->select('s.*')->from($this->tables->send, 's')
+            ->orderBy('s.sent_at', 'DESC')->addOrderBy('s.id', 'DESC')->setMaxResults($limit)
+            ->executeQuery()->fetchAllAssociative();
+
+        $rows = [];
+        foreach ([...$awaiting, ...$latest] as $send) {
+            $rows[\is_string($send['id']) ? $send['id'] : ''] ??= $this->sendRow($send);
+        }
+
+        return \array_slice(array_values($rows), 0, $limit);
     }
 
     /**

@@ -9,6 +9,14 @@
   through switchyard-contracts 1.7's `CurrentOriginProviderInterface`: the Fluxx workflow of a step, the Headway job of an
   execution, the Tollbooth API of a call.
 
+### Changed
+- Signalbox's home page tells the day, in the form every Switchyard product now shares: the verdict with the day's
+  sends and those whose partner's answer is still in progress, the sends hour by hour since midnight with the failures
+  in red (a send held back is not one; switchyard-ui's `sy_pulse()`), the open problems and critical checks to handle
+  (five, then a link to the problems; when there are none, whether the day's failed sends left a problem open) and,
+  under "Right now", the sends still waiting for the partner's answer then the latest. The day is read in one query
+  grouped by hour; the sends waiting and the latest in two.
+
 ### Fixed
 - The open problems are counted once per request: the menu's badge and the home page no longer count them each.
 - The sends page no longer reads the duration of every send of the period (up to 20,000) to show each group's and each
@@ -25,6 +33,7 @@
 
 ### Upgrade notes
 - Run `bin/console switchyard:setup` (or `signalbox:setup`) to add the `origin` column to `signalbox_send`.
+- The home page needs switchyard-ui 1.8 (`sy_pulse()`, `Switchyard\Ui\Chart\DayPulse`).
 
 ## [1.4.1] - 2026-12-04
 

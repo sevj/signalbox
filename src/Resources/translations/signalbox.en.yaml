@@ -507,16 +507,29 @@ home:
   failing:
     title: '{1}One problem.|{2}Two problems.|{3}Three problems.|{4}Four problems.|{5}Five problems.|]5,Inf[%count% problems.'
     since: Since %time%.
-    see: See the problems
   calm:
     title: All goes out.
     text: No problem with a partner.
-    last: 'Last send:'
-    at: at %time%.
-    nothing_yet: Nothing has gone out yet.
   empty:
     title: Nothing to send.
     text: No partner is declared yet.
+  today: '{0}Nothing sent today|{1}One send today|]1,Inf[%sends% sends today'
+  awaiting: '{0}.|{1}, one awaiting the partner''s answer.|]1,Inf[, %count% awaiting the partner''s answer.'
+  day:
+    title: Today
+    sub: sends per hour · failures in red
+    peak: peak %count% at %time%
+    label: '{0}Nothing sent since midnight.|{1}One send since midnight, %failed% failed.|]1,Inf[%count% sends since midnight, %failed% failed.'
+  todo:
+    title: To handle
+    none: Nothing to handle.
+    recovered: '{1}Today''s failed send left no problem open.|]1,Inf[Today''s %count% failed sends left no problem open.'
+    more: '{1}See the problem|]1,Inf[See the %count% problems'
+  now:
+    title: Right now
+    none: Nothing has gone out yet.
+    held: held back
+    more: All sends
 
 outbound:
   title: Outbound

@@ -43,4 +43,17 @@ final readonly class Tables
             default => $column,
         };
     }
+
+    /**
+     * A date column cut to its hour, "Y-m-d H" in UTC as it is stored, for the database to group by: SQLite keeps
+     * the date as text, the others need it formatted.
+     */
+    public static function hour(AbstractPlatform $platform, string $column): string
+    {
+        return match (true) {
+            $platform instanceof PostgreSQLPlatform => "TO_CHAR($column, 'YYYY-MM-DD HH24')",
+            $platform instanceof AbstractMySQLPlatform => "DATE_FORMAT($column, '%Y-%m-%d %H')",
+            default => "SUBSTR($column, 1, 13)",
+        };
+    }
 }
