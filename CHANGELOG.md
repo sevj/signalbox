@@ -10,6 +10,7 @@
   execution, the Tollbooth API of a call.
 
 ### Fixed
+- The open problems are counted once per request: the menu's badge and the home page no longer count them each.
 - The suite's link activity counts a client's calls on the workflow, job or API that made them, one row per origin,
   instead of one row per run or execution: on a busy day, the query that fed the plan of tracks returned thousands of rows.
   Sends recorded before this version, or whose product names no origin, keep counting on their cause.

@@ -130,6 +130,24 @@ final class SeveralPartnersTest extends TestCase
         self::assertCount(1, $section->section('a')->issues ?? []);
     }
 
+    public function testTheOpenProblemsAreCountedOnceForTheMenuAndThePage(): void
+    {
+        $this->send('a', '-1 minute', Category::Rejected, 422);
+        $this->log->flush();
+        $board = $this->board(1);
+
+        self::assertSame(1, $this->queries(static function () use ($board): void {
+            $board->openProblemCount();
+            $board->openProblemCount();
+        }));
+        self::assertSame(1, $board->openProblemCount());
+
+        $this->send('a', '-1 minute', Category::PartnerFailure, 500);
+        $this->log->flush();
+        $board->reset();
+        self::assertSame(2, $board->openProblemCount(), 'A new request counts again.');
+    }
+
     private function queries(callable $read): int
     {
         $before = $this->counter->queries;

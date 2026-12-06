@@ -423,7 +423,7 @@ final class SignalboxBundle extends AbstractBundle
         }
         $services->set(ApiNames::class)->args([$apiClients, service('switchyard_kit.partners')->nullOnInvalid()]);
         $services->set(SendGroups::class)->args([service(Board::class)]);
-        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class), service(ApiNames::class)]);
+        $services->set(Board::class)->args([$connection, service(PartnerRegistry::class), $config['problems']['resolve_after'], service(Messages::class), service(Files::class), service(Outcomes::class), service(ApiNames::class)])->tag('kernel.reset', ['method' => 'reset']);
         $services->set(CauseExtension::class)->args([tagged_iterator('switchyard.reference_resolver')])->tag('twig.extension');
         $services->set(HomeStatus::class)->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service('translator'), service('router')]);
         $services->set(DashboardController::class)
@@ -442,7 +442,7 @@ final class SignalboxBundle extends AbstractBundle
         $services->set(SignalboxProduct::class)->tag('switchyard.product');
         // Blocked addresses only concern mails and SMS: without Mailer or Notifier to watch, the screen hides.
         $messageChannels = $config['messages']['enabled'] && (class_exists(MailerMessageEvent::class) || class_exists(NotifierMessageEvent::class));
-        $services->set(SignalboxNavigation::class)->args([$connection, service(Outbound::class), $messageChannels])->tag('switchyard.navigation');
+        $services->set(SignalboxNavigation::class)->args([$connection, service(Outbound::class), $messageChannels])->arg('$board', service(Board::class))->tag('switchyard.navigation');
         $services->set(SignalboxHealth::class)->args([service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.health');
         // Signalbox's block of the suite's general page, where its health page went.
         if (interface_exists(ProductHealthDetailsProviderInterface::class)) {

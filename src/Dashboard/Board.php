@@ -17,14 +17,22 @@ use Signalbox\Log\Outcomes;
 use Signalbox\Log\Problems;
 use Signalbox\Log\Send;
 use Signalbox\Log\Tables;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * What the screens show, read from the send log and the problems.
  *
  * @internal
  */
-final readonly class Board
+final readonly class Board implements ResetInterface
 {
+    /**
+     * The open problems, counted once per request: the menu's badge and the page both show them.
+     *
+     * @var \ArrayObject<string, int>
+     */
+    private \ArrayObject $counted;
+
     private const int PAGE = 100;
 
     public function __construct(
@@ -37,6 +45,25 @@ final readonly class Board
         private ?ApiNames $apis = null,
         private readonly Tables $tables = new Tables(),
     ) {
+        /** @var \ArrayObject<string, int> $counted */
+        $counted = new \ArrayObject();
+        $this->counted = $counted;
+    }
+
+    public function reset(): void
+    {
+        $this->counted->exchangeArray([]);
+    }
+
+    public function openProblemCount(): int
+    {
+        $open = $this->counted['open'] ?? null;
+        if (null === $open) {
+            $open = $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE open_key IS NOT NULL'));
+            $this->counted['open'] = $open;
+        }
+
+        return $open;
     }
 
     /**
@@ -164,7 +191,7 @@ final readonly class Board
             'calls' => (int) $calls,
             'failures' => (int) $failures,
             'rate' => $calls > 0 ? $failures / $calls : null,
-            'problems' => $this->int($this->connection->fetchOne('SELECT COUNT(*) FROM '.$this->tables->problem.' WHERE open_key IS NOT NULL')),
+            'problems' => $this->openProblemCount(),
             'renewals' => $this->int($renewals['n'] ?? 0),
             'renewal_failures' => $this->int($renewals['failed'] ?? 0),
         ];
