@@ -66,14 +66,7 @@ final readonly class Board
             return [];
         }
 
-        $sends = [];
-        foreach ($this->connection->fetchAllAssociative(
-            'SELECT partner, sent_at, duration_ms, category FROM '.$this->tables->send.' WHERE partner IN (?) AND sent_at >= ?',
-            [$names, Problems::time($now->modify('-60 minutes'))],
-            [ArrayParameterType::STRING, ParameterType::STRING],
-        ) as $send) {
-            $sends[\is_string($send['partner']) ? $send['partner'] : ''][] = $send;
-        }
+        $hour = $this->hour($names, $now);
         $last = new LastSends($this->connection, $this->tables);
         $failures = $last->failures($names);
         $successes = $last->successes($names);
@@ -81,7 +74,7 @@ final readonly class Board
 
         $rows = [];
         foreach ($names as $name) {
-            $rows[$name] = $this->partnerRow($name, $sends[$name] ?? [], $failures[$name] ?? null, $successes[$name] ?? null, $problems[$name] ?? 0, $now);
+            $rows[$name] = $this->partnerRow($name, $hour[$name] ?? ['calls' => 0, 'failures' => 0, 'sparkline' => array_fill(0, 12, 0), 'p95' => null], $failures[$name] ?? null, $successes[$name] ?? null, $problems[$name] ?? 0, $now);
         }
 
         return $rows;
@@ -369,27 +362,17 @@ final readonly class Board
     }
 
     /**
-     * @param list<array<string, mixed>>                                                       $sends of the last hour
-     * @param array{sent_at: string, category: ?string, status: mixed, error_code: mixed}|null $last  the last failure
+     * @param array{calls: int, failures: int, sparkline: list<int>, p95: ?int}                $hour the last hour, counted
+     * @param array{sent_at: string, category: ?string, status: mixed, error_code: mixed}|null $last the last failure
      *
      * @return array<string, mixed>
      */
-    private function partnerRow(string $name, array $sends, ?array $last, ?string $lastSuccess, int $problems, \DateTimeImmutable $now): array
+    private function partnerRow(string $name, array $hour, ?array $last, ?string $lastSuccess, int $problems, \DateTimeImmutable $now): array
     {
         $settings = $this->partners->settings($name);
 
-        $durations = [];
-        $failures = 0;
-        $sparkline = array_fill(0, 12, 0);
-        foreach ($sends as $send) {
-            $durations[] = $this->int($send['duration_ms']);
-            $failures += null !== $send['category'] ? 1 : 0;
-            ++$sparkline[max(0, min(11, (int) floor(($this->time($send['sent_at'])->getTimestamp() - $now->getTimestamp() + 3600) / 300)))];
-        }
-        sort($durations);
-
         $auth = $this->authState($name, $settings, $last, $lastSuccess, $now);
-        $calls = \count($durations);
+        ['calls' => $calls, 'failures' => $failures] = $hour;
         $rate = $calls > 0 ? $failures / $calls : null;
 
         return [
@@ -401,8 +384,8 @@ final readonly class Board
             'calls' => $calls,
             'failures' => $failures,
             'rate' => $rate,
-            'p95' => $calls > 0 ? $durations[(int) min($calls - 1, ceil($calls * 0.95) - 1)] : null,
-            'sparkline' => $sparkline,
+            'p95' => $hour['p95'],
+            'sparkline' => $hour['sparkline'],
             'problems' => $problems,
             'last_failure' => null !== $last ? ['at' => $this->time($last['sent_at']), 'category' => $last['category'], 'status' => $last['status'], 'code' => $last['error_code']] : null,
             'rank' => match ($auth['tone']) {
@@ -614,6 +597,59 @@ final readonly class Board
         $decoded = \is_string($json) ? json_decode($json, true) : null;
 
         return \is_array($decoded) ? array_values(array_filter($decoded, 'is_string')) : [];
+    }
+
+    /**
+     * The last hour of each client, counted by the database rather than read send by send: calls, failures, a
+     * sparkline of twelve five-minute slots (each column counts the sends from the start of a slot on), and the 95th
+     * percentile of the durations, one ordered read per client.
+     *
+     * @param list<string> $names
+     *
+     * @return array<string, array{calls: int, failures: int, sparkline: list<int>, p95: ?int}>
+     */
+    private function hour(array $names, \DateTimeImmutable $now): array
+    {
+        $since = $now->modify('-60 minutes');
+        $columns = '';
+        $bounds = [];
+        for ($slot = 1; $slot < 12; ++$slot) {
+            $columns .= \sprintf(', SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS from_%d', $slot);
+            $bounds[] = Problems::time($since->modify('+'.(300 * $slot).' seconds'));
+        }
+        $hour = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT partner, COUNT(*) AS calls, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failures'.$columns.' FROM '.$this->tables->send.' WHERE partner IN (?) AND sent_at >= ? GROUP BY partner',
+            [...$bounds, $names, Problems::time($since)],
+            [...array_fill(0, \count($bounds), ParameterType::STRING), ArrayParameterType::STRING, ParameterType::STRING],
+        ) as $row) {
+            $from = [$this->int($row['calls'])];
+            for ($slot = 1; $slot < 12; ++$slot) {
+                $from[] = $this->int($row['from_'.$slot]);
+            }
+            $from[] = 0;
+            $sparkline = [];
+            for ($slot = 0; $slot < 12; ++$slot) {
+                $sparkline[] = $from[$slot] - $from[$slot + 1];
+            }
+            $hour[\is_string($row['partner']) ? $row['partner'] : ''] = ['calls' => $from[0], 'failures' => $this->int($row['failures']), 'sparkline' => $sparkline, 'p95' => null];
+        }
+
+        $members = [];
+        $parameters = [];
+        foreach ($hour as $name => $counted) {
+            $members[] = \sprintf('SELECT * FROM (SELECT partner, duration_ms FROM %s WHERE partner = ? AND sent_at >= ? ORDER BY duration_ms LIMIT 1 OFFSET %d) p95_%d', $this->tables->send, (int) min($counted['calls'] - 1, ceil($counted['calls'] * 0.95) - 1), \count($members));
+            array_push($parameters, $name, Problems::time($since));
+        }
+        foreach (array_chunk($members, 100) as $i => $chunk) {
+            foreach ($this->connection->fetchAllAssociative(implode(' UNION ALL ', $chunk), \array_slice($parameters, $i * 200, \count($chunk) * 2)) as $row) {
+                if (\is_string($row['partner']) && isset($hour[$row['partner']])) {
+                    $hour[$row['partner']]['p95'] = $this->int($row['duration_ms']);
+                }
+            }
+        }
+
+        return $hour;
     }
 
     private function time(mixed $value): \DateTimeImmutable

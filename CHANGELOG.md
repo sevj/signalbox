@@ -13,6 +13,9 @@
 - The suite's link activity counts a client's calls on the workflow, job or API that made them, one row per origin,
   instead of one row per run or execution: on a busy day, the query that fed the plan of tracks returned thousands of rows.
   Sends recorded before this version, or whose product names no origin, keep counting on their cause.
+- The partners list, a partner's page and the suite's partner page count each client's last hour in the database
+  (calls, failures, the five-minute sparkline, one ordered read for the 95th percentile) instead of reading every send
+  of the hour: some 1 700 rows on a busy demo.
 
 ### Upgrade notes
 - Run `bin/console switchyard:setup` (or `signalbox:setup`) to add the `origin` column to `signalbox_send`.

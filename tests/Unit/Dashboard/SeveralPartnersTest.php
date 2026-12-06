@@ -62,6 +62,25 @@ final class SeveralPartnersTest extends TestCase
         self::assertSame('unknown', $rows['c']['auth']['state']);
     }
 
+    public function testTheHourIsCountedByFiveMinuteSlotsWithThe95thPercentile(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-06 10:00:00');
+        $this->send('a', '2026-12-06 09:01:00', duration: 10);
+        $this->send('a', '2026-12-06 09:29:59', duration: 20);
+        $this->send('a', '2026-12-06 09:30:00', Category::PartnerFailure, 503, 30);
+        foreach (range(1, 17) as $i) {
+            $this->send('a', '2026-12-06 09:59:'.str_pad((string) $i, 2, '0', \STR_PAD_LEFT), duration: 100 + $i);
+        }
+        $this->send('a', '2026-12-06 08:59:59', duration: 5000);
+        $this->log->flush();
+
+        $row = $this->board(1)->rows(['a'], $now)['a'];
+
+        self::assertSame([20, 1], [$row['calls'], $row['failures']]);
+        self::assertSame([1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 17], $row['sparkline']);
+        self::assertSame(116, $row['p95'], 'the 19th of 20 durations, the send of the hour before left out');
+    }
+
     public function testRefusedCredentialsAreThoseOfAPartnerThatHasNotAnsweredSince(): void
     {
         $this->send('a', '-10 minutes');
