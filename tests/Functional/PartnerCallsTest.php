@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Signalbox\Tests\Functional;
 
 use Doctrine\DBAL\Connection;
+use Signalbox\Dashboard\Board;
 use Signalbox\Error\Category;
 use Signalbox\Error\PartnerCallFailed;
+use Signalbox\Limit\ClientLimits;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Log\SignalboxSchema;
+use Signalbox\Mcp\ListPartnersTool;
+use Signalbox\Mcp\ListSendsTool;
 use Signalbox\Tests\Fixtures\CausedProviders;
 use Signalbox\Tests\Fixtures\CausedWorkProviders;
 use Signalbox\Tests\Fixtures\PartnerResponses;
@@ -19,9 +23,14 @@ use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
 use Switchyard\Contracts\Correlation\ObjectSectionProviderInterface;
 use Switchyard\Contracts\Reference\ObjectReference;
 use Switchyard\Contracts\Reference\Tone;
+use Switchyard\Kit\Mcp\AgentToolArguments;
+use Switchyard\Kit\Mcp\AgentToolContext;
+use Switchyard\Kit\Mcp\AgentToolFailure;
+use Switchyard\Kit\Mcp\AgentToolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class PartnerCallsTest extends WebTestCase
@@ -202,6 +211,46 @@ final class PartnerCallsTest extends WebTestCase
         self::assertCount(1, $caused, 'only the call made while the step ran');
         self::assertSame(['signalbox', 'send'], [$caused[0]->product, $caused[0]->type]);
         self::assertStringContainsString('/contacts', $this->page('/switchyard/signalbox/sends/'.$caused[0]->id), 'the reference opens its send');
+    }
+
+    public function testAnAgentGoesFromAPartnerToItsProblemAndToTheSendsAStepCaused(): void
+    {
+        if (!interface_exists(AgentToolInterface::class)) {
+            self::markTestSkipped('The agent tools need switchyard-kit 1.10.');
+        }
+        $running = self::getContainer()->get(RunningStep::class);
+        \assert($running instanceof RunningStep);
+        $running->cause = new ObjectReference('fluxx', 'step', '42/notify');
+        $this->client()->request('GET', 'contacts/4711', ['query' => ['token' => 'never-shown']])->getContent();
+        $this->responses()->next[] = new MockResponse('[{"message":"Email: invalid email address","errorCode":"INVALID_EMAIL_ADDRESS"}]', ['http_code' => 400, 'response_headers' => ['content-type' => 'application/json']]);
+        try {
+            $this->client()->request('POST', 'contacts', ['json' => ['Email' => 'priya.nair@example']])->getContent();
+        } catch (PartnerCallFailed) {
+        }
+        $running->cause = null;
+        $this->flush();
+        $board = self::getContainer()->get(Board::class);
+        $limits = self::getContainer()->get(ClientLimits::class);
+        $router = self::getContainer()->get('router');
+        \assert($board instanceof Board && $limits instanceof ClientLimits && $router instanceof UrlGeneratorInterface);
+        $context = AgentToolContext::for(baseUrl: 'https://app.example.com');
+
+        $partners = new ListPartnersTool($board, $limits, $router);
+        $listed = $partners->call(AgentToolArguments::of(['partner' => 'signalbox:partner:loopline'], $partners->definition()->input), $context)->text;
+        self::assertStringContainsString('| [loopline](https://app.example.com/switchyard/signalbox/partners/loopline) | crm.example.test | ok | 2 / 1 | 50 % | rejected 400 |', $listed);
+        self::assertMatchesRegularExpression('/\| \[signalbox:problem:[0-9a-f-]+\]\([^)]+\) \| loopline \| rejected \| POST \/contacts \| 1 \| [^|]*Email: invalid email address/', $listed);
+
+        $sends = new ListSendsTool($board, $router);
+        $listed = $sends->call(AgentToolArguments::of(['cause' => 'fluxx:step:42/notify'], $sends->definition()->input), $context)->text;
+        self::assertStringContainsString('2 sends, newest first.', $listed);
+        self::assertStringContainsString('| loopline | GET /contacts/4711 | 200 |', $listed);
+        self::assertStringContainsString('| loopline | POST /contacts | 400 | rejected INVALID_EMAIL_ADDRESS |', $listed);
+        self::assertStringNotContainsString('never-shown', $listed);
+        self::assertStringNotContainsString('priya.nair', $listed);
+        self::assertStringContainsString('1 sends', $sends->call(AgentToolArguments::of(['result' => 'failed', 'limit' => 1], $sends->definition()->input), $context)->text);
+
+        $this->expectException(AgentToolFailure::class);
+        $partners->call(AgentToolArguments::of(['partner' => 'nowhere'], $partners->definition()->input), $context);
     }
 
     private function client(): HttpClientInterface

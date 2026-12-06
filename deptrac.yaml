@@ -54,8 +54,13 @@ deptrac:
       collectors:
         - type: classLike
           value: ^Signalbox\\Command\\.*
+    - name: Mcp
+      collectors:
+        - type: classLike
+          value: ^Signalbox\\Mcp\\.*
   ruleset:
-    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal, Message, File, Outcome]
+    Bundle: [Auth, Context, Error, Log, Http, Command, Health, Dashboard, Signal, Message, File, Outcome, Mcp]
+    Mcp: [Dashboard, Error, Log]
     Auth: ~
     Error: ~
     Log: [Error]
