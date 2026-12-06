@@ -178,16 +178,31 @@ final readonly class Board
         $row = $this->rows([$name], $now)[$name];
         $since = $now->modify('-60 minutes');
 
+        // Counted by the database, by category: each column counts the sends from the start of a minute on.
+        $columns = '';
+        $bounds = [];
+        for ($minute = 1; $minute < 60; ++$minute) {
+            $columns .= \sprintf(', SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS from_%d', $minute);
+            $bounds[] = Problems::time($since->modify('+'.(60 * $minute).' seconds'));
+        }
         $minutes = [];
         foreach ($this->connection->fetchAllAssociative(
-            'SELECT sent_at, category FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ?',
-            [$name, Problems::time($since)],
-        ) as $send) {
-            $minute = (int) floor(($this->time($send['sent_at'])->getTimestamp() - $since->getTimestamp()) / 60);
-            $minute = max(0, min(59, $minute));
-            $key = \is_string($send['category']) ? $send['category'] : 'ok';
-            $minutes[$minute][$key] = ($minutes[$minute][$key] ?? 0) + 1;
+            'SELECT category, COUNT(*) AS n'.$columns.' FROM '.$this->tables->send.' WHERE partner = ? AND sent_at >= ? GROUP BY category',
+            [...$bounds, $name, Problems::time($since)],
+        ) as $counted) {
+            $key = \is_string($counted['category']) ? $counted['category'] : 'ok';
+            $from = [$this->int($counted['n'])];
+            for ($minute = 1; $minute < 60; ++$minute) {
+                $from[] = $this->int($counted['from_'.$minute]);
+            }
+            $from[] = 0;
+            for ($minute = 0; $minute < 60; ++$minute) {
+                if ($from[$minute] > $from[$minute + 1]) {
+                    $minutes[$minute][$key] = $from[$minute] - $from[$minute + 1];
+                }
+            }
         }
+        ksort($minutes);
 
         $row['minutes'] = $minutes;
         $row['settings'] = $this->partners->settings($name);

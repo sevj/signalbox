@@ -79,6 +79,8 @@ final class SeveralPartnersTest extends TestCase
         self::assertSame([20, 1], [$row['calls'], $row['failures']]);
         self::assertSame([1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 17], $row['sparkline']);
         self::assertSame(116, $row['p95'], 'the 19th of 20 durations, the send of the hour before left out');
+
+        self::assertSame([1 => ['ok' => 1], 29 => ['ok' => 1], 30 => ['partner_failure' => 1], 59 => ['ok' => 17]], $this->board(1)->partner('a', $now)['minutes']);
     }
 
     public function testRefusedCredentialsAreThoseOfAPartnerThatHasNotAnsweredSince(): void

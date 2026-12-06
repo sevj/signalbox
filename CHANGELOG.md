@@ -16,6 +16,8 @@
 - The partners list, a partner's page and the suite's partner page count each client's last hour in the database
   (calls, failures, the five-minute sparkline, one ordered read for the 95th percentile) instead of reading every send
   of the hour: some 1 700 rows on a busy demo.
+- A partner's page counts its minute-by-minute chart in the database, by category, instead of reading every send of
+  the hour.
 
 ### Upgrade notes
 - Run `bin/console switchyard:setup` (or `signalbox:setup`) to add the `origin` column to `signalbox_send`.
