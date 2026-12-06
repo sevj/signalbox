@@ -159,6 +159,12 @@ final class PartnerCallsTest extends WebTestCase
             $this->page($url);
         }
 
+        $home = $this->page('/switchyard/signalbox/');
+        self::assertSame(3, substr_count($home, 'data-refresh-region="home-'), 'The live indicator stays out of what it refreshes.');
+        self::assertStringContainsString('<div class="sy-pulse">', $home);
+        self::assertMatchesRegularExpression('#<a class="sy-feed-row" href="/switchyard/signalbox/sends/[^"]+"><span class="sy-dot ok" aria-hidden="true"></span><span><b>loopline</b><span class="what">GET /contacts/\{id\} · 200</span>#', $home);
+        self::assertStringNotContainsString('sy-kpi', $home, 'No figures grid on the home page.');
+
         $this->browser->request('GET', '/switchyard/signalbox/health');
         self::assertResponseRedirects(null, 301, 'the health page moved to the suite\'s general page');
 

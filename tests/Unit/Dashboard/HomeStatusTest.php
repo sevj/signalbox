@@ -8,7 +8,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Dashboard\Board;
-use Signalbox\Dashboard\Home\HomeProblemView;
 use Signalbox\Dashboard\Home\HomeStatus;
 use Signalbox\Dashboard\Home\HomeStatusView;
 use Signalbox\Error\Category;
@@ -46,32 +45,65 @@ final class HomeStatusTest extends TestCase
         }
         $this->log->flush();
 
-        $status = $this->home()->current();
+        $status = $this->home()->current($this->now());
 
         self::assertSame(HomeStatusView::FAILING, $status->state());
         $problem = $status->problems()[0];
         self::assertSame('crm_api', $problem->label());
         self::assertSame('POST /contacts · Email: invalid email address', $problem->detail());
         self::assertStringStartsWith('/signalbox_problem?id=', $problem->url());
-        self::assertSame('/signalbox_problems?state=open', $status->screen(), 'the oldest problem leads the button');
-        self::assertNull($status->last());
+        self::assertSame('/signalbox_problems?state=open', $status->screen(), 'the oldest problem leads the list');
+        self::assertSame(10, $status->pulse()->total());
+        self::assertSame(3, $status->pulse()->failures());
+        self::assertSame(0, $status->recoveredToday());
     }
 
-    public function testWithoutProblemTheCalmNamesTheLastSend(): void
+    public function testTheDayCountsTheSendsByHourAndTheHeldOnesAreNoFailure(): void
     {
-        $this->send('GET', '/contacts/{id}');
+        $this->send('GET', '/contacts/{id}', at: 'today 09:10');
+        $this->send('GET', '/contacts/{id}', at: 'today 11:20');
+        $this->send('GET', '/contacts/{id}', Category::PartnerFailure, 'Bad gateway', at: 'today 11:30');
+        $this->send('GET', '/contacts/{id}', Category::Quota, null, Send::HELD, at: 'today 11:40');
+        $this->send('GET', '/contacts/{id}', at: 'yesterday 23:00');
         $this->log->flush();
 
-        $status = $this->home()->current();
+        $status = $this->home()->current($this->now());
+
+        self::assertSame(4, $status->pulse()->total(), 'yesterday is not today');
+        self::assertSame(1, $status->pulse()->failures());
+        self::assertSame(['hour' => 11, 'count' => 3], $status->pulse()->peak());
+    }
+
+    public function testRightNowShowsTheSendsWaitingForAnAnswerFirstThenTheLatest(): void
+    {
+        $this->send('GET', '/contacts/{id}', at: 'today 11:00');
+        $this->send('POST', '/shipments', at: 'today 10:00');
+        for ($i = 0; $i < 5; ++$i) {
+            $this->send('GET', '/contacts/{id}', at: 'today 11:5'.$i);
+        }
+        $this->log->flush();
+        // The partner acknowledged the shipment and will tell later whether it went through.
+        $this->connection->executeStatement("UPDATE signalbox_send SET outcome = 'progress' WHERE endpoint = '/shipments'");
+
+        $status = $this->home()->current($this->now());
 
         self::assertSame(HomeStatusView::CALM, $status->state());
-        self::assertSame([], array_map(static fn (HomeProblemView $p): string => $p->label(), $status->problems()));
-        self::assertSame('crm_api', $status->last()['partner'] ?? null);
+        self::assertSame(1, $status->awaiting());
+        $rows = $status->rows();
+        self::assertCount(5, $rows);
+        self::assertSame(['running', 'POST /shipments · 200 · outcome.summary.progress'], [$rows[0]->tone(), $rows[0]->what()]);
+        self::assertSame(['ok', 'GET /contacts/{id} · 200'], [$rows[1]->tone(), $rows[1]->what()]);
+        self::assertStringStartsWith('/signalbox_send?id=', $rows[1]->url());
     }
 
     public function testWithoutPartnerItIsEmpty(): void
     {
-        self::assertSame(HomeStatusView::EMPTY, $this->home(false)->current()->state());
+        self::assertSame(HomeStatusView::EMPTY, $this->home(false)->current($this->now())->state());
+    }
+
+    private function now(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('today 12:00');
     }
 
     private function home(bool $partners = true): HomeStatus
@@ -101,7 +133,7 @@ final class HomeStatusTest extends TestCase
         return new HomeStatus(new Board($this->connection, $registry), $registry, new HealthChecks($this->connection, $registry), new IdentityTranslator(), $urls);
     }
 
-    private function send(string $method, string $endpoint, ?Category $category = null, ?string $message = null): void
+    private function send(string $method, string $endpoint, ?Category $category = null, ?string $message = null, ?string $code = null, string $at = 'today 11:55'): void
     {
         $this->log->record(new Send(
             id: bin2hex(random_bytes(8)),
@@ -110,14 +142,18 @@ final class HomeStatusTest extends TestCase
             method: $method,
             url: 'https://crm.example'.$endpoint,
             endpoint: $endpoint,
-            status: null === $category ? 200 : 400,
+            status: match ($category) {
+                null => 200,
+                Category::PartnerFailure => 502,
+                default => 400,
+            },
             category: $category,
-            errorCode: null,
+            errorCode: $code,
             errorMessage: $message,
             durationMs: 120,
             attempts: 1,
             requestId: null,
-            sentAt: new \DateTimeImmutable('-5 minutes'),
+            sentAt: new \DateTimeImmutable($at),
         ));
     }
 }
