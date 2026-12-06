@@ -13,8 +13,9 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
  *     signalbox:
  *         resource: '@SignalboxBundle/config/routes.php'
  */
+// Every route carries the suite's zone and the product's name (switchyard docs/design/suite.md).
 return static function (RoutingConfigurator $routes): void {
-    $routes->import(DashboardController::class, 'attribute')->prefix('/switchyard/signalbox');
-    $routes->import(OutboundController::class, 'attribute')->prefix('/switchyard/signalbox');
-    $routes->import('.', 'switchyard_ui')->prefix('/switchyard/signalbox');
+    $routes->import(DashboardController::class, 'attribute')->prefix('/switchyard/signalbox')->defaults(['_zone' => 'Switchyard', '_subzone' => 'Signalbox']);
+    $routes->import(OutboundController::class, 'attribute')->prefix('/switchyard/signalbox')->defaults(['_zone' => 'Switchyard', '_subzone' => 'Signalbox']);
+    $routes->import('.', 'switchyard_ui')->prefix('/switchyard/signalbox')->defaults(['_zone' => 'Switchyard', '_subzone' => 'Signalbox']);
 };

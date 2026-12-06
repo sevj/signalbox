@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+- Every route of Signalbox carries the suite's route zone in its defaults, `_zone: Switchyard` and `_subzone: Signalbox`, so a tool
+  that groups the application's routes, such as Hotbox, files them under Switchyard › Signalbox with nothing for the host to declare.
+
 ## [1.4.1] - 2026-12-04
 
 ### Changed

@@ -4036,13 +4036,12 @@
                             "enabled": {
                                 "$ref": "#/$defs/types/boolean",
                                 "default": true,
-                                "description": "False for a server that may not call api.github.com: the versions installed still show."
+                                "description": "False for a server that may not call github.com: the versions installed still show."
                             },
                             "cache_ttl": {
                                 "$ref": "#/$defs/types/integer",
-                                "minimum": 600,
-                                "default": 43200,
-                                "description": "Seconds a version found is kept before asking again."
+                                "deprecated": true,
+                                "description": "Deprecated since sevj/switchyard-kit 1.8: The \"cache_ttl\" option at \"switchyard.updates.cache_ttl\" has no effect any more: the latest versions are read live."
                             },
                             "packages": {
                                 "$ref": "#/$defs/types/object_null",
@@ -4055,10 +4054,9 @@
                         "additionalProperties": false,
                         "default": {
                             "enabled": true,
-                            "cache_ttl": 43200,
                             "packages": []
                         },
-                        "description": "The general page shows each package's version and whether a newer one is published, read from its GitHub tags. Needs symfony/http-client."
+                        "description": "The general page shows each package's version and whether a newer one is published, read live from its GitHub tags once the page is shown. Needs symfony/http-client."
                     }
                 },
                 "additionalProperties": false
