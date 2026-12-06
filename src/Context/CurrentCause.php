@@ -6,6 +6,7 @@ namespace Signalbox\Context;
 
 use Switchyard\Contracts\Correlation\CurrentCauseProviderInterface;
 use Switchyard\Contracts\Correlation\CurrentWorkProviderInterface;
+use Switchyard\Contracts\Link\CurrentOriginProviderInterface;
 
 /**
  * What is causing the current send, asked to the Switchyard products that know it: the API call Tollbooth is
@@ -30,8 +31,9 @@ final readonly class CurrentCause
     }
 
     /**
-     * @return array{0: ?string, 1: ?string} the cause and its unit of work, the cause itself when its provider
-     *                                       names none
+     * @return array{0: ?string, 1: ?string, 2: ?string} the cause; its unit of work, the cause itself when its provider
+     *                                                   names none; the declared end it belongs to (the workflow of a
+     *                                                   Fluxx step), null when its provider names none
      */
     public function now(): array
     {
@@ -46,15 +48,17 @@ final readonly class CurrentCause
                     continue;
                 }
                 $work = $provider instanceof CurrentWorkProviderInterface ? $provider->currentWork() : null;
+                // An interface of switchyard-contracts 1.7: with an older one, no provider implements it.
+                $origin = $provider instanceof CurrentOriginProviderInterface ? $provider->currentOrigin() : null;
             } catch (\Throwable) {
                 continue;
             }
 
             $cause = mb_substr((string) $cause, 0, 255);
 
-            return [$cause, null === $work ? $cause : mb_substr((string) $work, 0, 255)];
+            return [$cause, null === $work ? $cause : mb_substr((string) $work, 0, 255), null === $origin ? null : mb_substr((string) $origin, 0, 255)];
         }
 
-        return [null, null];
+        return [null, null, null];
     }
 }

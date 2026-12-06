@@ -5,6 +5,17 @@
 ### Added
 - Every route of Signalbox carries the suite's route zone in its defaults, `_zone: Switchyard` and `_subzone: Signalbox`, so a tool
   that groups the application's routes, such as Hotbox, files them under Switchyard › Signalbox with nothing for the host to declare.
+- A send records the declared end its cause belongs to (`origin` column), when the product that started it names one
+  through switchyard-contracts 1.7's `CurrentOriginProviderInterface`: the Fluxx workflow of a step, the Headway job of an
+  execution, the Tollbooth API of a call.
+
+### Fixed
+- The suite's link activity counts a client's calls on the workflow, job or API that made them, one row per origin,
+  instead of one row per run or execution: on a busy day, the query that fed the plan of tracks returned thousands of rows.
+  Sends recorded before this version, or whose product names no origin, keep counting on their cause.
+
+### Upgrade notes
+- Run `bin/console switchyard:setup` (or `signalbox:setup`) to add the `origin` column to `signalbox_send`.
 
 ## [1.4.1] - 2026-12-04
 

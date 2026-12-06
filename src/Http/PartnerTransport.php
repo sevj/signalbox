@@ -89,7 +89,7 @@ final class PartnerTransport implements HttpClientInterface
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $call = new Call($method, $url, hrtime(true));
-        [$call->cause, $call->work] = null !== $this->fixedCause ? [$this->fixedCause, $this->fixedCause] : ($this->cause?->now() ?? [null, null]);
+        [$call->cause, $call->work, $call->origin] = null !== $this->fixedCause ? [$this->fixedCause, $this->fixedCause, null] : ($this->cause?->now() ?? [null, null, null]);
         $call->tags = $this->context?->current() ?? [];
         if (\array_key_exists('signalbox_tags', $options)) {
             $call->tags = [...$call->tags, ...SendContext::normalize(\is_array($options['signalbox_tags']) ? $options['signalbox_tags'] : [])];
@@ -257,6 +257,7 @@ final class PartnerTransport implements HttpClientInterface
             tags: $call->tags,
             bodyExcerpt: $excerpt,
             work: $call->work,
+            origin: $call->origin,
         ));
 
         return $id;

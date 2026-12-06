@@ -16,8 +16,10 @@ final readonly class Send
 
     /**
      * @param array<string, string> $tags
-     * @param string|null           $work the unit of work the cause belongs to (the run of a Fluxx step), the cause itself
-     *                                    when its product names none
+     * @param string|null           $work   the unit of work the cause belongs to (the run of a Fluxx step), the cause itself
+     *                                      when its product names none
+     * @param string|null           $origin the declared end the cause belongs to (the workflow of a Fluxx step), when its
+     *                                      product names one
      */
     public function __construct(
         public string $id,
@@ -38,6 +40,7 @@ final readonly class Send
         public array $tags = [],
         public ?string $bodyExcerpt = null,
         public ?string $work = null,
+        public ?string $origin = null,
     ) {
     }
 

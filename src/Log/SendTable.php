@@ -40,6 +40,7 @@ final class SendTable
         $table->addColumn('request_id', Types::STRING, ['length' => 64, 'notnull' => false]);
         $table->addColumn('cause', Types::STRING, ['length' => 255, 'notnull' => false]);
         $table->addColumn('work', Types::STRING, ['length' => 255, 'notnull' => false]);
+        $table->addColumn('origin', Types::STRING, ['length' => 255, 'notnull' => false]);
         $table->addColumn('tags', Types::JSON, ['notnull' => false]);
         $table->addColumn('body_excerpt', Types::TEXT, ['notnull' => false]);
         $table->addColumn('sent_at', UtcDateTimeImmutableType::NAME);

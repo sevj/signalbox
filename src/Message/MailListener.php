@@ -99,7 +99,7 @@ final readonly class MailListener implements EventSubscriberInterface
 
         $email = $message instanceof Email ? $message : null;
         $template = self::template($message);
-        [$cause, $work] = $this->cause?->now() ?? [null, null];
+        [$cause, $work, $origin] = $this->cause?->now() ?? [null, null, null];
         $this->log->record(new Send(
             id: $id,
             partner: self::partner($event->getTransport()),
@@ -118,6 +118,7 @@ final readonly class MailListener implements EventSubscriberInterface
             cause: $cause,
             tags: $this->context?->current() ?? [],
             work: $work,
+            origin: $origin,
         ));
         $this->log->flush();
 

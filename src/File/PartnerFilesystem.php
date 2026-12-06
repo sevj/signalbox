@@ -167,7 +167,7 @@ final readonly class PartnerFilesystem implements FilesystemOperator
 
         $id = Uuid::v7()->toRfc4122();
         $message = null !== $error ? self::partnerMessage($error) : null;
-        [$cause, $work] = $this->cause?->now() ?? [null, null];
+        [$cause, $work, $origin] = $this->cause?->now() ?? [null, null, null];
         $this->log->record(new Send(
             id: $id,
             partner: $this->partner,
@@ -186,6 +186,7 @@ final readonly class PartnerFilesystem implements FilesystemOperator
             cause: $cause,
             tags: $this->context?->current() ?? [],
             work: $work,
+            origin: $origin,
         ));
         $this->log->flush();
         $this->files->record($id, $path, $target, $size, $sha, $this->keep && null === $error ? $contents : null, $this->keep ? new \DateTimeImmutable('+'.$this->keepDays.' days') : null);
