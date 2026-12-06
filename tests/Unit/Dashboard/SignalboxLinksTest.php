@@ -61,6 +61,23 @@ final class SignalboxLinksTest extends TestCase
         self::assertSame([1, 0, false], self::summary($activity['signalbox:channel:carrier|sends|partner:carrier']));
     }
 
+    public function testSendsCountOnTheDeclaredEndTheirCauseBelongsTo(): void
+    {
+        $this->send('crm_api', 'http', 'fluxx:step:run1/push', origin: 'fluxx:workflow:stock_export');
+        $this->send('crm_api', 'http', 'fluxx:step:run2/push', Category::Rejected, '-1 minute', 'fluxx:workflow:stock_export');
+        $this->send('crm_api', 'http', 'fluxx:step:run3/push');
+        $this->log->flush();
+
+        $activity = [];
+        foreach ($this->links()->activity(new \DateTimeImmutable('-1 hour')) as $seen) {
+            $activity[$seen->link->key()] = $seen;
+        }
+
+        self::assertSame([2, 1, true], self::summary($activity['fluxx:workflow:stock_export|calls|signalbox:client:crm_api'] ?? self::fail('one row for the workflow')));
+        self::assertArrayHasKey('fluxx:step:run3/push|calls|signalbox:client:crm_api', $activity, 'a send recorded without its origin keeps its cause');
+        self::assertArrayNotHasKey('fluxx:step:run1/push|calls|signalbox:client:crm_api', $activity);
+    }
+
     public function testClientsAndChannelsResolveFromTheConfiguration(): void
     {
         $urls = $this->createStub(UrlGeneratorInterface::class);
@@ -89,7 +106,7 @@ final class SignalboxLinksTest extends TestCase
         );
     }
 
-    private function send(string $partner, string $channel, ?string $cause, ?Category $category = null, string $when = '-5 minutes'): void
+    private function send(string $partner, string $channel, ?string $cause, ?Category $category = null, string $when = '-5 minutes', ?string $origin = null): void
     {
         $this->log->record(new Send(
             id: bin2hex(random_bytes(8)),
@@ -107,6 +124,7 @@ final class SignalboxLinksTest extends TestCase
             requestId: null,
             sentAt: new \DateTimeImmutable($when),
             cause: $cause,
+            origin: $origin,
         ));
     }
 }

@@ -507,16 +507,29 @@ home:
   failing:
     title: '{1}Un problème.|{2}Deux problèmes.|{3}Trois problèmes.|{4}Quatre problèmes.|{5}Cinq problèmes.|]5,Inf[%count% problèmes.'
     since: Depuis %time%.
-    see: Voir les problèmes
   calm:
     title: Tout part.
     text: Aucun problème avec un partenaire.
-    last: 'Dernier envoi :'
-    at: à %time%.
-    nothing_yet: Rien n'est encore parti.
   empty:
     title: Rien à envoyer.
     text: Aucun partenaire déclaré pour l'instant.
+  today: '{0}Rien d''envoyé aujourd''hui|{1}Un envoi aujourd''hui|]1,Inf[%sends% envois aujourd''hui'
+  awaiting: '{0}.|{1}, un en attente de la réponse du partenaire.|]1,Inf[, %count% en attente de la réponse du partenaire.'
+  day:
+    title: Aujourd'hui
+    sub: envois par heure · en rouge, les échecs
+    peak: pic de %count% à %time%
+    label: '{0}Rien d''envoyé depuis minuit.|{1}Un envoi depuis minuit, %failed% en échec.|]1,Inf[%count% envois depuis minuit, %failed% en échec.'
+  todo:
+    title: À traiter
+    none: Rien à traiter.
+    recovered: '{1}L''envoi en échec du jour n''a laissé aucun problème ouvert.|]1,Inf[Les %count% envois en échec du jour n''ont laissé aucun problème ouvert.'
+    more: '{1}Voir le problème|]1,Inf[Voir les %count% problèmes'
+  now:
+    title: En ce moment
+    none: Rien n'est encore parti.
+    held: retenu
+    more: Tous les envois
 
 outbound:
   title: Sortant

@@ -9,12 +9,16 @@ use Signalbox\Dashboard\SuiteHealth;
 use Signalbox\Health\HealthCheck;
 use Signalbox\Health\HealthChecks;
 use Signalbox\Http\PartnerRegistry;
+use Signalbox\Log\Send;
+use Switchyard\Contracts\Outcome\OutcomeStatus;
+use Switchyard\Ui\Chart\DayPulse;
 use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Reads what Signalbox's home page says: the open problems with the partners and the critical checks (an access
- * that expired, a token that no longer renews); else the last send that went through.
+ * Reads Signalbox's day for its home page: the open problems with the partners and the critical checks (an access
+ * that expired, a token that no longer renews); the sends of the day grouped by hour in one query; the sends still
+ * waiting for the partner's answer, then the latest, in two.
  *
  * A problem is open until its partner answers again: a resolved one is on the problems screen only.
  *
@@ -33,9 +37,9 @@ final readonly class HomeStatus
     ) {
     }
 
-    public function current(): HomeStatusView
+    public function current(?\DateTimeImmutable $now = null): HomeStatusView
     {
-        $now = new \DateTimeImmutable();
+        $now ??= new \DateTimeImmutable();
 
         $problems = [];
         foreach ($this->board->problems(['state' => 'open'], $now) as $row) {
@@ -68,15 +72,54 @@ final readonly class HomeStatus
             );
         }
 
-        $last = null;
-        if ([] === $problems) {
-            $send = $this->board->sends(['result' => 'succeeded'], 1)[0] ?? null;
-            if (null !== $send && $send['sent_at'] instanceof \DateTimeImmutable) {
-                $last = ['id' => self::str($send['id']), 'partner' => self::str($send['partner']), 'at' => $send['sent_at']];
-            }
-        }
+        $day = $this->board->day(DayPulse::startOfDay($now));
 
-        return HomeStatusView::of($problems, $last, [] !== $this->partners->names());
+        return HomeStatusView::of(
+            $problems,
+            DayPulse::fromUtcHours($now, $day['hours']),
+            $day['awaiting'],
+            [] !== $this->partners->names(),
+            array_map(fn (array $send): HomeRowView => $this->row($send, $now), $this->board->goingOn(DayPulse::startOfDay($now), HomeStatusView::LINES)),
+        );
+    }
+
+    /**
+     * @param array<string, mixed> $send a row of the send log, as the board reads it
+     */
+    private function row(array $send, \DateTimeImmutable $now): HomeRowView
+    {
+        $channel = self::str($send['channel']);
+        $status = \is_int($send['status']) ? (string) $send['status'] : null;
+        $what = array_filter([
+            'http' === $channel ? trim(self::str($send['method']).' '.self::str($send['endpoint'])) : $this->translator->trans('channel.'.$channel, [], 'signalbox').' · '.self::str($send['endpoint']),
+            Send::HELD === $send['code'] ? $this->translator->trans('home.now.held', [], 'signalbox') : $status,
+            OutcomeStatus::Progress->value === $send['outcome'] ? $this->translator->trans('outcome.summary.progress', [], 'signalbox') : null,
+        ], static fn (?string $part): bool => null !== $part && '' !== $part);
+
+        return new HomeRowView(
+            self::str($send['partner']),
+            implode(' · ', $what),
+            $send['sent_at'] instanceof \DateTimeImmutable ? $send['sent_at']->setTimezone($now->getTimezone()) : $now,
+            $this->urls->generate('signalbox_send', ['id' => self::str($send['id'])]),
+            self::tone($send),
+        );
+    }
+
+    /**
+     * The tones of the sends screen's status badges; an answer still in progress is a send going on.
+     *
+     * @param array<string, mixed> $send
+     */
+    private static function tone(array $send): string
+    {
+        return match (true) {
+            OutcomeStatus::Progress->value === $send['outcome'] => 'running',
+            null === $send['category'] => 'ok',
+            Send::HELD === $send['code'] => 'off',
+            'rejected' === $send['category'] => 'info',
+            !\is_int($send['status']) || $send['status'] >= 500 || 'auth' === $send['category'] => 'bad',
+            default => 'warning',
+        };
     }
 
     private static function str(mixed $value): string

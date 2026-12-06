@@ -58,7 +58,9 @@ final readonly class SignalboxLinks implements LinkProviderInterface, LinkActivi
 
         try {
             $rows = $this->connection->fetchAllAssociative(
-                'SELECT channel, partner, cause, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, MAX(sent_at) AS last_at, MAX(CASE WHEN category IS NULL THEN NULL ELSE sent_at END) AS last_failed_at FROM '.$this->tables->send." WHERE sent_at >= ? AND channel IN ('http', 'file') GROUP BY channel, partner, cause",
+                // By the declared end a send's cause belongs to when its product named one (a workflow, not each of its
+                // runs), by the cause itself otherwise.
+                'SELECT channel, partner, COALESCE(origin, cause) AS cause, COUNT(*) AS n, SUM(CASE WHEN category IS NULL THEN 0 ELSE 1 END) AS failed, MAX(sent_at) AS last_at, MAX(CASE WHEN category IS NULL THEN NULL ELSE sent_at END) AS last_failed_at FROM '.$this->tables->send." WHERE sent_at >= ? AND channel IN ('http', 'file') GROUP BY channel, partner, COALESCE(origin, cause)",
                 [Problems::time($since)],
             );
         } catch (\Throwable $exception) {

@@ -2,6 +2,41 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-06
+
+### Added
+- Every route of Signalbox carries the suite's route zone in its defaults, `_zone: Switchyard` and `_subzone: Signalbox`, so a tool
+  that groups the application's routes, such as Hotbox, files them under Switchyard › Signalbox with nothing for the host to declare.
+- A send records the declared end its cause belongs to (`origin` column), when the product that started it names one
+  through switchyard-contracts 1.7's `CurrentOriginProviderInterface`: the Fluxx workflow of a step, the Headway job of an
+  execution, the Tollbooth API of a call.
+
+### Changed
+- Signalbox's home page tells the day, in the form every Switchyard product now shares: the verdict with the day's
+  sends and those whose partner's answer is still in progress, the sends hour by hour since midnight with the failures
+  in red (a send held back is not one; switchyard-ui's `sy_pulse()`), the open problems and critical checks to handle
+  (five, then a link to the problems; when there are none, whether the day's failed sends left a problem open) and,
+  under "Right now", the sends still waiting for the partner's answer then the latest. The day is read in one query
+  grouped by hour; the sends waiting and the latest in two.
+
+### Fixed
+- The open problems are counted once per request: the menu's badge and the home page no longer count them each.
+- The sends page no longer reads the duration of every send of the period (up to 20,000) to show each group's and each
+  line's 95th percentile: the database ranks them and returns one row per group and line. The percentile now covers
+  every send of the period, not only the latest 20,000.
+- The suite's link activity counts a client's calls on the workflow, job or API that made them, one row per origin,
+  instead of one row per run or execution: on a busy day, the query that fed the plan of tracks returned thousands of rows.
+  Sends recorded before this version, or whose product names no origin, keep counting on their cause.
+- The partners list, a partner's page and the suite's partner page count each client's last hour in the database
+  (calls, failures, the five-minute sparkline, one ordered read for the 95th percentile) instead of reading every send
+  of the hour: some 1 700 rows on a busy demo.
+- A partner's page counts its minute-by-minute chart in the database, by category, instead of reading every send of
+  the hour.
+
+### Upgrade notes
+- Run `bin/console switchyard:setup` (or `signalbox:setup`) to add the `origin` column to `signalbox_send`.
+- The home page needs switchyard-ui 1.8 (`sy_pulse()`, `Switchyard\Ui\Chart\DayPulse`).
+
 ## [1.4.1] - 2026-12-04
 
 ### Changed

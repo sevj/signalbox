@@ -17,8 +17,7 @@ final class SendGroupItem
     /** @var array<string, array{label: string, count: int, tone: string}> the most frequent first once finished */
     public array $answers = [];
     public ?string $error = null;
-    /** @var list<int> */
-    public array $durations = [];
+    /** The 95th percentile of the durations, picked by the database. */
     public ?int $p95 = null;
 
     public function __construct(
@@ -47,20 +46,5 @@ final class SendGroupItem
     public function finish(): void
     {
         uasort($this->answers, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
-        $this->p95 = self::p95($this->durations);
-        $this->durations = [];
-    }
-
-    /**
-     * @param list<int> $durations
-     */
-    public static function p95(array $durations): ?int
-    {
-        if ([] === $durations) {
-            return null;
-        }
-        sort($durations);
-
-        return $durations[(int) min(\count($durations) - 1, ceil(\count($durations) * 0.95) - 1)];
     }
 }

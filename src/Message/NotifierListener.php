@@ -62,7 +62,7 @@ final class NotifierListener implements EventSubscriberInterface
         $channel = self::channel($message);
         $held = null !== $recipient && [] !== $this->blocked->blocked([$recipient]);
 
-        [$cause, $work] = $this->cause?->now() ?? [null, null];
+        [$cause, $work, $origin] = $this->cause?->now() ?? [null, null, null];
         $this->log->record(new Send(
             id: $id,
             partner: self::partner($message->getTransport() ?? $channel),
@@ -81,6 +81,7 @@ final class NotifierListener implements EventSubscriberInterface
             cause: $cause,
             tags: $this->context?->current() ?? [],
             work: $work,
+            origin: $origin,
         ));
         $this->log->flush();
 

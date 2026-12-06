@@ -9,6 +9,7 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\TestCase;
 use Signalbox\Dashboard\Board;
+use Signalbox\Dashboard\SendGroups;
 use Signalbox\Dashboard\Suite\SignalboxPartnerSection;
 use Signalbox\Error\Category;
 use Signalbox\Health\HealthCheck;
@@ -62,6 +63,27 @@ final class SeveralPartnersTest extends TestCase
         self::assertSame('unknown', $rows['c']['auth']['state']);
     }
 
+    public function testTheHourIsCountedByFiveMinuteSlotsWithThe95thPercentile(): void
+    {
+        $now = new \DateTimeImmutable('2026-12-06 10:00:00');
+        $this->send('a', '2026-12-06 09:01:00', duration: 10);
+        $this->send('a', '2026-12-06 09:29:59', duration: 20);
+        $this->send('a', '2026-12-06 09:30:00', Category::PartnerFailure, 503, 30);
+        foreach (range(1, 17) as $i) {
+            $this->send('a', '2026-12-06 09:59:'.str_pad((string) $i, 2, '0', \STR_PAD_LEFT), duration: 100 + $i);
+        }
+        $this->send('a', '2026-12-06 08:59:59', duration: 5000);
+        $this->log->flush();
+
+        $row = $this->board(1)->rows(['a'], $now)['a'];
+
+        self::assertSame([20, 1], [$row['calls'], $row['failures']]);
+        self::assertSame([1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 17], $row['sparkline']);
+        self::assertSame(116, $row['p95'], 'the 19th of 20 durations, the send of the hour before left out');
+
+        self::assertSame([1 => ['ok' => 1], 29 => ['ok' => 1], 30 => ['partner_failure' => 1], 59 => ['ok' => 17]], $this->board(1)->partner('a', $now)['minutes']);
+    }
+
     public function testRefusedCredentialsAreThoseOfAPartnerThatHasNotAnsweredSince(): void
     {
         $this->send('a', '-10 minutes');
@@ -107,6 +129,53 @@ final class SeveralPartnersTest extends TestCase
         $section->reset();
 
         self::assertCount(1, $section->section('a')->issues ?? []);
+    }
+
+    public function testTheSendsPageTakesThe95thPercentileFromTheDatabase(): void
+    {
+        foreach (range(1, 20) as $i) {
+            $this->send('a', \sprintf('-%d minutes', $i), duration: $i * 10);
+        }
+        $this->send('b', '-1 minute', duration: 70);
+        $this->log->flush();
+        $groups = new SendGroups($this->board(2), $this->connection);
+
+        foreach ([SendGroups::BY_ENDPOINT, SendGroups::BY_CAUSE] as $by) {
+            $before = $this->counter->queries;
+            $found = $groups->groups([], $by, 10, 0);
+            $p95 = [];
+            foreach ($found as $group) {
+                $p95[$group->key] = $group->p95;
+                foreach ($group->items as $item) {
+                    $p95[$group->key.' › '.$item->partner] = $item->p95;
+                }
+            }
+
+            if (SendGroups::BY_ENDPOINT === $by) {
+                self::assertSame(['a GET /contacts' => 190, 'a GET /contacts › a' => 190, 'b GET /contacts' => 70, 'b GET /contacts › b' => 70], $p95, 'The 19th of 20 sorted durations, per group and per line.');
+            } else {
+                self::assertSame(['' => 190, ' › a' => 190, ' › b' => 70], $p95, 'Without a cause, both partners share the group and keep a line each.');
+            }
+            self::assertSame(4, $this->counter->queries - $before, 'Keys, counts, percentiles, errors.');
+        }
+    }
+
+    public function testTheOpenProblemsAreCountedOnceForTheMenuAndThePage(): void
+    {
+        $this->send('a', '-1 minute', Category::Rejected, 422);
+        $this->log->flush();
+        $board = $this->board(1);
+
+        self::assertSame(1, $this->queries(static function () use ($board): void {
+            $board->openProblemCount();
+            $board->openProblemCount();
+        }));
+        self::assertSame(1, $board->openProblemCount());
+
+        $this->send('a', '-1 minute', Category::PartnerFailure, 500);
+        $this->log->flush();
+        $board->reset();
+        self::assertSame(2, $board->openProblemCount(), 'A new request counts again.');
     }
 
     private function queries(callable $read): int
