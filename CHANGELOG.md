@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Agent tools
+- With switchyard-kit 1.10, the suite's MCP server offers coding agents two Signalbox tools, read-only and limited to
+  what the dashboard shows: `signalbox_list_partners` (each partner API's credentials, last hour, error rate, quota
+  left and sends held, then the open problems with the partner's message) and `signalbox_list_sends` (the sends of
+  every channel, filtered by partner, channel, result, category, problem, cause or window, with the later answer's
+  state). They never return a body, a query string, a recipient or a subject. They come with the dashboard; nothing
+  to configure.
+
 ## [1.5.0] - 2026-12-06
 
 ### Added
