@@ -682,6 +682,14 @@ final readonly class Board implements ResetInterface
         if (null !== $period) {
             $query->andWhere('s.sent_at >= :since')->setParameter('since', Problems::time(new \DateTimeImmutable($period)));
         }
+
+        // A window of its own, as written by Problems::time(): the agents' tools ask for any span, not the screen's three.
+        if (null !== ($filters['from'] ?? null)) {
+            $query->andWhere('s.sent_at >= :from')->setParameter('from', $filters['from']);
+        }
+        if (null !== ($filters['to'] ?? null)) {
+            $query->andWhere('s.sent_at <= :to')->setParameter('to', $filters['to']);
+        }
     }
 
     /**

@@ -54,6 +54,8 @@ use Signalbox\Log\Redactor;
 use Signalbox\Log\SendLogInterface;
 use Signalbox\Log\SignalboxSchema;
 use Signalbox\Log\Tables;
+use Signalbox\Mcp\ListPartnersTool;
+use Signalbox\Mcp\ListSendsTool;
 use Signalbox\Message\MailListener;
 use Signalbox\Message\NotifierListener;
 use Signalbox\Outcome\OutcomeListener;
@@ -63,6 +65,7 @@ use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
 use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
 use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
+use Switchyard\Kit\Mcp\AgentToolInterface;
 use Switchyard\Kit\Product\ProductInterface;
 use Switchyard\Ui\Form\FormGuard;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
@@ -430,6 +433,12 @@ final class SignalboxBundle extends AbstractBundle
             ->args([service(Board::class), service(PartnerRegistry::class), service(HealthChecks::class), service(Access::class), service('twig'), service('router'), service(FormGuard::class), service(HomeStatus::class), service(BlockedAddresses::class), $config['messages']['mask_recipients'], service(ClientLimits::class), service(SendGroups::class), service(CauseExtension::class)])
             ->public()
             ->tag('controller.service_arguments');
+        // Agents read the partners and the sends through the suite's MCP server (switchyard-kit 1.10): the tools link
+        // to these screens.
+        if (interface_exists(AgentToolInterface::class)) {
+            $services->set(ListPartnersTool::class)->args([service(Board::class), service(ClientLimits::class), service('router'), service('clock')->nullOnInvalid()])->tag('switchyard.agent_tool');
+            $services->set(ListSendsTool::class)->args([service(Board::class), service('router')])->tag('switchyard.agent_tool');
+        }
         // The outbound screens: the file channels and their drops, the counterpart of Tollbooth's inbound sources.
         $services->set(Outbound::class)->args([$connection, $config['files'], service('switchyard_kit.partners')->nullOnInvalid()]);
         // Who sends through Signalbox: each send's cause, brought back to its workflow or job by the products' resolvers.
