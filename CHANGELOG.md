@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-10
+
 ### Added
 - Signalbox gives a **Partners** section to the suite's digests (Flagman), through switchyard-contracts'
   `Digest\DigestSectionProviderInterface`: the calls and the failures of each partner over the period, the worst
