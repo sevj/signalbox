@@ -596,13 +596,13 @@ digest:
   calls: Appels
   failed: En échec
   held: Retenus par une limite
-  problems_opened: Problèmes ouverts
+  problems_opened: Nouveaux problèmes
   problems_open: Toujours ouverts
   times: Fois
   credentials: 'Identifiants %partner%'
   all_partners: Tous les partenaires
   all_problems: Problèmes ouverts
-  more_problems: '%count% problèmes ouverts de plus'
+  more_problems: '%count% nouveaux problèmes de plus'
   col:
     partner: Partenaire
     calls: Appels
