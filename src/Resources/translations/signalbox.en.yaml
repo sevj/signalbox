@@ -589,3 +589,22 @@ callers:
   facts:
     window: Over the last 24 hours, a workflow's or a job's runs counted together
     held: held = kept back by Signalbox for the partner's quota, never sent
+
+digest:
+  partners: Partners
+  partners_description: The calls to each partner over the period, the problems opened and the credentials to look after.
+  calls: Calls
+  failed: Failed
+  held: Held back by a limit
+  problems_opened: Problems opened
+  problems_open: Still open
+  times: Times
+  credentials: '%partner% credentials'
+  all_partners: All partners
+  all_problems: Open problems
+  more_problems: '%count% more problems opened'
+  col:
+    partner: Partner
+    calls: Calls
+    failed: Failed
+    rate: Rate

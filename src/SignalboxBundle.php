@@ -25,6 +25,7 @@ use Signalbox\Dashboard\Suite\SignalboxActivity;
 use Signalbox\Dashboard\Suite\SignalboxCausedList;
 use Signalbox\Dashboard\Suite\SignalboxCausedSends;
 use Signalbox\Dashboard\Suite\SignalboxCausedWork;
+use Signalbox\Dashboard\Suite\SignalboxDigestSections;
 use Signalbox\Dashboard\Suite\SignalboxHealth;
 use Signalbox\Dashboard\Suite\SignalboxHealthDetails;
 use Signalbox\Dashboard\Suite\SignalboxLinks;
@@ -62,6 +63,7 @@ use Signalbox\Outcome\OutcomeListener;
 use Signalbox\Signal\SignalboxAlertTypes;
 use Signalbox\Signal\SignalboxStates;
 use Switchyard\Contracts\Correlation\CausedObjectsProviderInterface;
+use Switchyard\Contracts\Digest\DigestSectionProviderInterface;
 use Switchyard\Contracts\Link\LinkProviderInterface;
 use Switchyard\Contracts\Partner\PartnerKey;
 use Switchyard\Kit\Health\ProductHealthDetailsProviderInterface;
@@ -458,6 +460,11 @@ final class SignalboxBundle extends AbstractBundle
             $services->set(SignalboxHealthDetails::class)->args([service(PartnerRegistry::class), service('translator'), $config['files']])->tag('switchyard.health_details');
         }
         $services->set(SignalboxSummary::class)->args([service(Board::class), service('translator'), service('router')])->tag('switchyard.summary');
+        // Signalbox's section of the suite's digests (Flagman), with switchyard-contracts 1.8.
+        if (interface_exists(DigestSectionProviderInterface::class)) {
+            $services->set(SignalboxDigestSections::class)->args([$connection, service(HealthChecks::class), service('translator'), service('router')])->tag('switchyard.digest_section_provider');
+            self::withTables($services, [SignalboxDigestSections::class]);
+        }
         $services->set(SignalboxSearch::class)->args([$connection, service(PartnerRegistry::class), service('translator'), service('router')])->tag('switchyard.search');
         $services->set(SignalboxActivity::class)->args([$connection, service('translator'), service('router')])->tag('switchyard.activity');
         $services->set(SignalboxReferences::class)->args([service('router'), array_keys($config['partners']), array_keys($config['files']), $connection, service('translator')])->arg('$names', service(ApiNames::class))->tag('switchyard.reference_resolver')->tag('kernel.reset', ['method' => 'reset']);

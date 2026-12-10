@@ -589,3 +589,22 @@ callers:
   facts:
     window: Sur les dernières 24 h, les runs d'un workflow ou d'un job comptés ensemble
     held: retenu = gardé par Signalbox pour respecter le quota du partenaire, jamais envoyé
+
+digest:
+  partners: Partenaires
+  partners_description: Les appels à chaque partenaire sur la période, les problèmes ouverts et les identifiants à surveiller.
+  calls: Appels
+  failed: En échec
+  held: Retenus par une limite
+  problems_opened: Problèmes ouverts
+  problems_open: Toujours ouverts
+  times: Fois
+  credentials: 'Identifiants %partner%'
+  all_partners: Tous les partenaires
+  all_problems: Problèmes ouverts
+  more_problems: '%count% problèmes ouverts de plus'
+  col:
+    partner: Partenaire
+    calls: Appels
+    failed: En échec
+    rate: Taux
