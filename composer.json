@@ -32,7 +32,7 @@
         "php": "^8.4",
         "doctrine/dbal": "^4.2",
         "psr/cache": "^3.0",
-        "sevj/switchyard-contracts": "^1.7",
+        "sevj/switchyard-contracts": "^1.8",
         "sevj/switchyard-kit": "^1.9",
         "sevj/switchyard-ui": "^1.8",
         "symfony/config": "^7.4 || ^8.0",

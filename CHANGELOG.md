@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-10
+
+### Added
+- Signalbox gives a **Partners** section to the suite's digests (Flagman), through switchyard-contracts'
+  `Digest\DigestSectionProviderInterface`: the calls and the failures of each partner over the period, the worst
+  first, the calls held back by a rate limit counted apart, the problems opened during the period (the open ones
+  first) and the credentials refused, failing to renew or about to expire. A quiet period is left out of the digest.
+  It is registered when switchyard-contracts 1.8 is installed.
+
 ## [1.6.0] - 2026-12-09
 
 ### Added
